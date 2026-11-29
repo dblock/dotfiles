@@ -13,6 +13,8 @@
 #   --local-only  Leave remote branches alone.
 #   --dry-run     Print what would be deleted, changing nothing.
 
+# Parsed in full before running, so that changes to this file mid-run don't break the run.
+{
 set -uo pipefail
 
 local_only=false
@@ -167,3 +169,5 @@ else
 fi
 log "Deleted $deleted branches, skipped $skipped, failed $failed."
 [[ "$failed" -eq 0 ]]
+exit
+}

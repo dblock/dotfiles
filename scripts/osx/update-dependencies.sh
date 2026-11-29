@@ -6,6 +6,8 @@
 #   --force    Run even in an off week.
 #   --dry-run  Discover projects and locate checkouts only, changing nothing (implies --force).
 
+# Parsed in full before running, so that changes to this file mid-run don't break the run.
+{
 set -euo pipefail
 
 force=false
@@ -87,3 +89,4 @@ else
   alert "Dependency sweep failed" "The sweep exited with status $status." "$report"
 fi
 exit "$status"
+}

@@ -20,6 +20,8 @@
 #
 # Restore a database with: mongorestore --uri=<uri> --gzip --archive=<file>
 
+# Parsed in full before running, so that changes to this file mid-run don't break the run.
+{
 set -euo pipefail
 
 [[ "$OSTYPE" == darwin* ]] || { echo "mongodb-backup requires macOS to store credentials." >&2; exit 1; }
@@ -151,3 +153,5 @@ if [[ -n "$failures" ]]; then
   exit 1
 fi
 log "Backed up $clusters cluster(s)."
+exit
+}
