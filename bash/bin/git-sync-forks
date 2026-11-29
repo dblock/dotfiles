@@ -1,0 +1,160 @@
+#!/bin/bash
+# Fast-forwards the default branch of the current checkout, or of every checkout up to four levels below each given
+# directory, and pushes it to forks, as scripts/osx/LaunchAgents/com.dblock.git-sync-forks.plist does weekly for
+# ~/source.
+#
+# The default branch is upstream's in a fork checkout, which has an upstream remote, and origin's otherwise. The local
+# default branch is fast-forwarded to it when it has no commits of its own and, when it is checked out, only in a
+# worktree without uncommitted changes to tracked files or an operation in progress. Unless --local-only, in a fork
+# checkout whose origin belongs to the authenticated gh user, upstream's default branch is also pushed to origin's when
+# that is a fast-forward. Nothing is forced: branches with commits of their own are reported and left alone.
+#
+# Usage: git-sync-forks [--local-only] [--dry-run] [<dir> ...]
+#   --local-only  Leave forks alone.
+#   --dry-run     Print what would be updated, changing nothing.
+
+set -uo pipefail
+
+local_only=false
+dry_run=false
+roots=()
+for arg in "$@"; do
+  case "$arg" in
+    --local-only) local_only=true ;;
+    --dry-run) dry_run=true ;;
+    -*) echo "Unknown option: $arg." >&2; exit 2 ;;
+    *) roots+=("$(builtin cd "$arg" && pwd)") || exit 2 ;;
+  esac
+done
+
+user=""
+if ! $local_only; then
+  command -v gh > /dev/null || { echo "gh is not installed, use --local-only." >&2; exit 1; }
+  user="$(gh api user --jq .login 2>/dev/null)" || { echo "gh is not authenticated, run gh auth login." >&2; exit 1; }
+fi
+
+updated=0
+pushed=0
+skipped=0
+failed=0
+
+log() { echo "$(date '+%F %T'): $*"; }
+
+run() {
+  $dry_run && return 0
+  "$@" < /dev/null
+}
+
+slug() {
+  git remote get-url "$1" 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's#\.git$##'
+}
+
+# Prints the default branch of remote $1, from its remote HEAD, or by asking the remote when that isn't known.
+default_branch() {
+  local head
+  head="$(git symbolic-ref --short "refs/remotes/$1/HEAD" 2>/dev/null)"
+  if [[ -n "$head" ]]; then
+    echo "${head#"$1"/}"
+  else
+    git ls-remote --symref "$1" HEAD < /dev/null 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p'
+  fi
+}
+
+# Whether the worktree at $1 has an operation in progress.
+operation_in_progress() {
+  local marker
+  for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+    [[ -e "$(git -C "$1" rev-parse --path-format=absolute --git-path "$marker" 2>/dev/null)" ]] && return 0
+  done
+  return 1
+}
+
+# Fast-forwards local branch $2 of the checkout at $1 to commit $3 of $4.
+fast_forward() {
+  local dir="$1" branch="$2" target="$3" source="$4" tip wt
+  tip="$(git rev-parse -q --verify "refs/heads/$branch")" || return 0
+  [[ "$tip" == "$target" ]] && return 0
+  if ! git merge-base --is-ancestor "$tip" "$target"; then
+    log "Keeping $dir $branch: it has commits that are not in $source."
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')"
+  if [[ -n "$wt" ]]; then
+    if [[ -n "$(git -C "$wt" status --porcelain --untracked-files=no 2>/dev/null | head -1)" ]]; then
+      log "Skipping $dir $branch: $wt has uncommitted changes."
+      skipped=$((skipped + 1))
+      return 0
+    fi
+    if operation_in_progress "$wt"; then
+      log "Skipping $dir $branch: $wt has an operation in progress."
+      skipped=$((skipped + 1))
+      return 0
+    fi
+    log "Fast-forwarding $dir $branch to $source in $wt."
+    run git -C "$wt" merge -q --ff-only "$target" || { failed=$((failed + 1)); return 0; }
+  else
+    log "Fast-forwarding $dir $branch to $source."
+    run git update-ref "refs/heads/$branch" "$target" "$tip" || { failed=$((failed + 1)); return 0; }
+  fi
+  updated=$((updated + 1))
+}
+
+# Pushes commit $3 of $4 to branch $2 of origin in the checkout at $1, when that is a fast-forward.
+push_fork() {
+  local dir="$1" branch="$2" target="$3" source="$4" tip
+  tip="$(git rev-parse -q --verify "refs/remotes/origin/$branch")" || return 0
+  [[ "$tip" == "$target" ]] && return 0
+  if ! git merge-base --is-ancestor "$tip" "$target"; then
+    log "Keeping $dir origin/$branch: it has commits that are not in $source."
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  log "Pushing $source to origin/$branch in $dir."
+  run git push -q origin "$target:refs/heads/$branch" || { failed=$((failed + 1)); return 0; }
+  pushed=$((pushed + 1))
+}
+
+# Syncs the default branch of the checkout at $1.
+sync_checkout() {
+  local dir="$1" origin upstream="" source=origin remote error branch target
+  # Version managers loaded by the login shell, such as rvm, redefine cd.
+  builtin cd "$dir" || return
+  git remote get-url origin > /dev/null 2>&1 || return
+  origin="$(slug origin)"
+  if git remote get-url upstream > /dev/null 2>&1; then
+    source=upstream
+    upstream="$(slug upstream)"
+  fi
+  # Only origin and upstream matter; other remotes, such as deploy targets, may no longer exist.
+  for remote in origin upstream; do
+    git remote get-url "$remote" > /dev/null 2>&1 || continue
+    error="$(git fetch --prune --quiet "$remote" < /dev/null 2>&1)" ||
+      log "Could not fetch $remote in $dir, using its known state: $(echo "$error" | grep -m 1 -iE '^(error|fatal):' || echo "$error" | tail -1)"
+  done
+  branch="$(default_branch "$source")"
+  if [[ -z "$branch" ]]; then
+    log "Skipping $dir: the default branch of $source is unknown."
+    skipped=$((skipped + 1))
+    return
+  fi
+  target="$(git rev-parse -q --verify "refs/remotes/$source/$branch")" || return
+  fast_forward "$dir" "$branch" "$target" "$source/$branch"
+  if ! $local_only && [[ "$source" == upstream && -n "$origin" && "$origin" != "$upstream" && "${origin%%/*}" == "$user" ]]; then
+    push_fork "$dir" "$branch" "$target" "$source/$branch"
+  fi
+}
+
+$dry_run && log "Dry run, changing nothing."
+if [[ ${#roots[@]} -eq 0 ]]; then
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not in a Git checkout; give directories to scan." >&2; exit 2; }
+  sync_checkout "$top"
+else
+  for root in "${roots[@]}"; do
+    while IFS= read -r -u 3 gitdir; do
+      sync_checkout "$(dirname "$gitdir")"
+    done 3< <(find "$root" -maxdepth 4 -name .git -type d -prune 2>/dev/null)
+  done
+fi
+log "Fast-forwarded $updated branches, pushed $pushed forks, skipped $skipped, failed $failed."
+[[ "$failed" -eq 0 ]]
