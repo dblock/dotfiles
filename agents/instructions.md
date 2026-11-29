@@ -38,6 +38,8 @@ Prefer the simplest design that satisfies the agreed behavior and use supported 
 
 When selecting or updating runtimes, dependencies, development tools, or GitHub Actions, verify current releases and prefer the latest stable versions; do not copy stale example versions or rely on remembered numbers. Choose older versions only for a documented compatibility requirement, and exclude prereleases unless requested. Keep package-runtime minimums separate from development/release-tool minimums and test both when applicable. Relaxed development-tool engine checks must not weaken real consumer compatibility checks.
 
+Run Cargo through [`cargo-gc`](https://github.com/leostera/cargo-gc), installed with `brew install leostera/cargo-gc/cargo-gc`: `cargo gc build`, `cargo gc test`, `cargo gc clippy`, and so on. To free space in `target/`, use `cargo gc --unused` rather than `cargo clean`.
+
 ## Validation
 
 Run applicable local tests and lint before committing and every development push, including PR updates. Run final targeted checks once and reuse their results for the push if the tested content and configuration are unchanged; rerun affected checks after changes or failures rather than repeatedly running full suites. Include package validation when packaging or public entry points change. Fix failures and report checks that cannot run rather than pushing unverified changes. Documentation-only changes need only existing applicable documentation checks.
