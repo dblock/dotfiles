@@ -1,26 +1,27 @@
 #!/bin/bash
 # Fast-forwards the default branch of the current checkout, or of every checkout up to four levels below each given
-# directory, and pushes it to forks, as scripts/osx/LaunchAgents/com.dblock.git-sync-forks.plist does weekly for
-# ~/source.
+# directory, as scripts/osx/LaunchAgents/com.dblock.git-sync-forks.plist does weekly for ~/source, and with --push also
+# pushes it to forks.
 #
 # The default branch is upstream's in a fork checkout, which has an upstream remote, and origin's otherwise. The local
 # default branch is fast-forwarded to it when it has no commits of its own and, when it is checked out, only in a
-# worktree without uncommitted changes to tracked files or an operation in progress. Unless --local-only, in a fork
-# checkout whose origin belongs to the authenticated gh user, upstream's default branch is also pushed to origin's when
-# that is a fast-forward. Nothing is forced: branches with commits of their own are reported and left alone.
+# worktree without uncommitted changes to tracked files or an operation in progress. With --push, in a fork checkout
+# whose origin belongs to the authenticated gh user, upstream's default branch is also pushed to origin's when that is
+# a fast-forward, which runs the fork's CI. Nothing is forced: branches with commits of their own are reported and left
+# alone.
 #
-# Usage: git-sync-forks [--local-only] [--dry-run] [<dir> ...]
-#   --local-only  Leave forks alone.
-#   --dry-run     Print what would be updated, changing nothing.
+# Usage: git-sync-forks [--push] [--dry-run] [<dir> ...]
+#   --push     Also push upstream's default branch to forks.
+#   --dry-run  Print what would be updated, changing nothing.
 
 set -uo pipefail
 
-local_only=false
+push=false
 dry_run=false
 roots=()
 for arg in "$@"; do
   case "$arg" in
-    --local-only) local_only=true ;;
+    --push) push=true ;;
     --dry-run) dry_run=true ;;
     -*) echo "Unknown option: $arg." >&2; exit 2 ;;
     *) roots+=("$(builtin cd "$arg" && pwd)") || exit 2 ;;
@@ -28,8 +29,8 @@ for arg in "$@"; do
 done
 
 user=""
-if ! $local_only; then
-  command -v gh > /dev/null || { echo "gh is not installed, use --local-only." >&2; exit 1; }
+if $push; then
+  command -v gh > /dev/null || { echo "gh is not installed, omit --push." >&2; exit 1; }
   user="$(gh api user --jq .login 2>/dev/null)" || { echo "gh is not authenticated, run gh auth login." >&2; exit 1; }
 fi
 
@@ -140,7 +141,7 @@ sync_checkout() {
   fi
   target="$(git rev-parse -q --verify "refs/remotes/$source/$branch")" || return
   fast_forward "$dir" "$branch" "$target" "$source/$branch"
-  if ! $local_only && [[ "$source" == upstream && -n "$origin" && "$origin" != "$upstream" && "${origin%%/*}" == "$user" ]]; then
+  if $push && [[ "$source" == upstream && -n "$origin" && "$origin" != "$upstream" && "${origin%%/*}" == "$user" ]]; then
     push_fork "$dir" "$branch" "$target" "$source/$branch"
   fi
 }
