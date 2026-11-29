@@ -11,6 +11,7 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.cargo-clean-all](LaunchAgents/com.dblock.cargo-clean-all.plist) | Sundays at 3:00. | `~/Library/Logs/cargo-clean-all.log` |
 | [com.dblock.git-delete-merged](LaunchAgents/com.dblock.git-delete-merged.plist) | Sundays at 3:30, running [git-delete-merged](../../bash/bin/git-delete-merged) `--local-only` to delete local branches of every checkout under `~/source` whose GitHub pull request merged, with their clean worktrees, leaving remote branches alone. | `~/Library/Logs/git-delete-merged.log` |
 | [com.dblock.git-sync-forks](LaunchAgents/com.dblock.git-sync-forks.plist) | Sundays at 4:00, running [git-sync-forks](../../bash/bin/git-sync-forks) to fast-forward the default branch of every checkout under `~/source` to its upstream, or origin, skipping branches with commits of their own and dirty worktrees; it pushes to forks only when run with `--push`, which the schedule leaves out because pushes run the forks' CI. | `~/Library/Logs/git-sync-forks.log` |
+| [com.dblock.update-profile](LaunchAgents/com.dblock.update-profile.plist) | Sundays at 4:30, running [update-profile.sh](update-profile.sh) to refresh the [GitHub profile README](https://github.com/dblock/dblock) in `~/source/dblock/master` and push it; see [Update Profile](#update-profile). | `~/Library/Logs/update-profile.log` |
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every other Saturday at 3:00. | `~/Library/Logs/update-dependencies.log` |
 
@@ -19,6 +20,10 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 [update-dependencies.sh](update-dependencies.sh) runs the [update-dependencies](../../agents/skills/update-dependencies/SKILL.md) skill unattended with Claude Code in auto permission mode, skipping off weeks, and writes each report to `~/Library/Logs/update-dependencies/<date>.md`, with the raw JSON output, including cost, next to it. Test it with `scripts/osx/update-dependencies.sh --dry-run`, which discovers projects and changes nothing, and run an off-week sweep with `--force`.
 
 It uses the Claude Code login from the Keychain. If a scheduled run cannot authenticate, create a long-lived token with `claude setup-token` and provide it as `CLAUDE_CODE_OAUTH_TOKEN` outside this repository.
+
+## Update Profile
+
+[update-profile.sh](update-profile.sh) pulls `~/source/dblock/master`, which must be clean and on `master`, and runs its `scripts/profile.py` to refresh star, contributor and last-updated annotations. When the tool reports projects that qualify but are not listed, or listed projects that no longer qualify, it runs Claude Code unattended in auto permission mode to add, exclude or remove them following that repository's `AGENTS.md`, writing the report to `~/Library/Logs/update-profile/<date>.md`. Once `scripts/profile.py --check` passes, it commits `README.md`, `projects.json` and `data` and pushes to `master`; anything else alerts. Test it with `scripts/osx/update-profile.sh --dry-run`, which reports what would change, leaves the checkout as it was and does not run Claude.
 
 ## MongoDB Backup
 
