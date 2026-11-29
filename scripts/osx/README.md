@@ -8,6 +8,7 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 
 | LaunchAgent | Schedule | Log |
 | --- | --- | --- |
+| [com.dblock.claude-remote-control](LaunchAgents/com.dblock.claude-remote-control.plist) | Always, from login, running `claude remote-control` in `~/source` so new Claude Code sessions can be started there from the Claude mobile app or claude.ai/code, in bypass permissions mode; launchd restarts it if it exits, such as after about 10 minutes offline, and it reconnects when the Mac wakes. | `~/Library/Logs/claude-remote-control.log` |
 | [com.dblock.cargo-clean-all](LaunchAgents/com.dblock.cargo-clean-all.plist) | Sundays at 3:00. | `~/Library/Logs/cargo-clean-all.log` |
 | [com.dblock.git-delete-merged](LaunchAgents/com.dblock.git-delete-merged.plist) | Sundays at 3:30, running [git-delete-merged](../../bash/bin/git-delete-merged) `--local-only` to delete local branches of every checkout under `~/source` whose GitHub pull request merged, with their clean worktrees, leaving remote branches alone. | `~/Library/Logs/git-delete-merged.log` |
 | [com.dblock.git-sync-forks](LaunchAgents/com.dblock.git-sync-forks.plist) | Sundays at 4:00, running [git-sync-forks](../../bash/bin/git-sync-forks) to fast-forward the default branch of every checkout under `~/source` to its upstream, or origin, skipping branches with commits of their own and dirty worktrees; it pushes to forks only when run with `--push`, which the schedule leaves out because pushes run the forks' CI. | `~/Library/Logs/git-sync-forks.log` |
