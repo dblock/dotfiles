@@ -145,16 +145,20 @@ sync_checkout() {
   fi
 }
 
-$dry_run && log "Dry run, changing nothing."
-if [[ ${#roots[@]} -eq 0 ]]; then
-  top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not in a Git checkout; give directories to scan." >&2; exit 2; }
-  sync_checkout "$top"
-else
-  for root in "${roots[@]}"; do
-    while IFS= read -r -u 3 gitdir; do
-      sync_checkout "$(dirname "$gitdir")"
-    done 3< <(find "$root" -maxdepth 4 -name .git -type d -prune 2>/dev/null)
-  done
-fi
-log "Fast-forwarded $updated branches, pushed $pushed forks, skipped $skipped, failed $failed."
-[[ "$failed" -eq 0 ]]
+# Parsed in full before running, so that a fast-forward of this checkout that changes this file doesn't break the run.
+{
+  $dry_run && log "Dry run, changing nothing."
+  if [[ ${#roots[@]} -eq 0 ]]; then
+    top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not in a Git checkout; give directories to scan." >&2; exit 2; }
+    sync_checkout "$top"
+  else
+    for root in "${roots[@]}"; do
+      while IFS= read -r -u 3 gitdir; do
+        sync_checkout "$(dirname "$gitdir")"
+      done 3< <(find "$root" -maxdepth 4 -name .git -type d -prune 2>/dev/null)
+    done
+  fi
+  log "Fast-forwarded $updated branches, pushed $pushed forks, skipped $skipped, failed $failed."
+  [[ "$failed" -eq 0 ]]
+  exit
+}
