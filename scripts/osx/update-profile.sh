@@ -2,8 +2,9 @@
 # Updates the GitHub profile README (https://github.com/dblock/dblock) in ~/source/dblock/master weekly, from
 # LaunchAgents/com.dblock.update-profile.plist. scripts/profile.py refreshes star, contributor, and last-updated
 # annotations; when it reports projects that qualify but are not listed, or listed ones that no longer qualify, Claude
-# Code runs unattended to add, exclude, or remove them following the repository's AGENTS.md. Once
-# `scripts/profile.py --check` passes, the changes are committed and pushed to master.
+# Code runs unattended to add, exclude, or remove them following the repository's AGENTS.md. scripts/banner.py then
+# redraws the animated contribution graph banners from the current contributions and star total, and their alt text in
+# README.md. Once `scripts/profile.py --check` passes, the changes are committed and pushed to master.
 #
 # Usage: update-profile.sh [--dry-run]
 #   --dry-run  Report what would change, leaving the checkout as it was and without running Claude.
@@ -92,15 +93,26 @@ Add each project that qualifies but is not listed to its group in README.md with
   python3 -I scripts/profile.py --offline --check || fail "The project list still needs changes after Claude ran." "$report"
 fi
 
-if [[ -n "$(git status --porcelain -- . ':!README.md' ':!projects.json' ':!data')" ]]; then
-  fail "Files other than README.md, projects.json, and data changed in $repo; leaving them uncommitted."
+# The banners draw the contribution graph and the star total listed in README.md, and its alt text repeats their label.
+for theme in light dark; do
+  python3 -I scripts/banner.py --theme "$theme" --out "assets/banner-$theme.svg" > /dev/null < /dev/null ||
+    fail "scripts/banner.py failed."
+done
+label="$(sed -nE 's/.* aria-label="([^"]*)".*/\1/p' assets/banner-light.svg | head -1)"
+[[ -n "$label" ]] || fail "Could not read the banner's label in $repo/assets/banner-light.svg."
+LABEL="$label" perl -0pi -e 's/(<img alt=")[^"]*(" src="assets\/banner-light\.svg")/$1$ENV{LABEL}$2/' README.md
+grep -qF "<img alt=\"$label\" src=\"assets/banner-light.svg\"" README.md ||
+  fail "Could not update the banner's alt text in $repo/README.md."
+
+if [[ -n "$(git status --porcelain -- . ':!README.md' ':!projects.json' ':!data' ':!assets')" ]]; then
+  fail "Files other than README.md, projects.json, data, and assets changed in $repo; leaving them uncommitted."
 fi
 if [[ -z "$(git status --porcelain)" ]]; then
   log "The profile is up to date."
   exit 0
 fi
 
-git add -A README.md projects.json data
+git add -A README.md projects.json data assets
 if $claude; then
   git commit -q -F - <<'EOF' || fail "Could not commit in $repo."
 Update projects, stars, and contributors.
