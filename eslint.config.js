@@ -6,7 +6,7 @@ import paragraph from "eslint-plugin-markdown-preferences-paragraph";
 import proseSpellcheck from "eslint-plugin-prose-spellcheck";
 
 // Skills vendored from other repositories stay verbatim; only structure and links are checked.
-const vendored = ["agents/skills/explain-with-video/**"];
+const vendored = ["agents/skills/explain-with-video/**", "agents/skills/git-twig/**"];
 
 export default [
   {

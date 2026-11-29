@@ -9,7 +9,7 @@ npm ci
 npm run lint
 ```
 
-Run `npm run lint:fix` to apply automatic fixes. Add reviewed project vocabulary to `.spellcheck.txt`. The vendored [explain-with-video](agents/skills/explain-with-video/README.md) skill is kept verbatim, so only its structure and links are checked.
+Run `npm run lint:fix` to apply automatic fixes. Add reviewed project vocabulary to `.spellcheck.txt`. The vendored [explain-with-video](agents/skills/explain-with-video/README.md) and [git-twig](agents/skills/git-twig/SKILL.md) skills are kept verbatim, so only their structure and links are checked. Refresh git-twig with `git twig skill > agents/skills/git-twig/SKILL.md` after upgrading Twig.
 
 ## Agent Setup
 
