@@ -1,32 +1,21 @@
 #!/bin/bash
-# Runs the update-dependencies skill unattended with Claude Code, every other week, from
+# Runs the update-dependencies skill unattended with Claude Code, every Saturday, from
 # LaunchAgents/com.dblock.update-dependencies.plist. Reports go to ~/Library/Logs/update-dependencies.
 #
-# Usage: update-dependencies.sh [--force] [--dry-run]
-#   --force    Run even in an off week.
-#   --dry-run  Discover projects and locate checkouts only, changing nothing (implies --force).
+# Usage: update-dependencies.sh [--dry-run]
+#   --dry-run  Discover projects and locate checkouts only, changing nothing.
 
 # Parsed in full before running, so that changes to this file mid-run don't break the run.
 {
 set -euo pipefail
 
-force=false
 dry_run=false
 for arg in "$@"; do
   case "$arg" in
-    --force) force=true ;;
-    --dry-run) dry_run=true; force=true ;;
+    --dry-run) dry_run=true ;;
     *) echo "Unknown option: $arg." >&2; exit 2 ;;
   esac
 done
-
-# Run every other week: count whole weeks since the Unix epoch, which, unlike ISO week numbers, alternate across
-# years with 53 weeks.
-week=$(( $(date +%s) / 604800 ))
-if ! $force && (( week % 2 != 0 )); then
-  echo "$(date '+%F %T'): Skipping off week."
-  exit 0
-fi
 
 log_dir="$HOME/Library/Logs/update-dependencies"
 mkdir -p "$log_dir"
