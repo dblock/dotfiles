@@ -1,11 +1,169 @@
 #!/bin/bash
+# Deletes merged branches and their worktrees in the current checkout, or in every checkout up to four levels below each
+# given directory, as scripts/osx/LaunchAgents/com.dblock.git-delete-merged.plist does weekly for ~/source.
+#
+# A local branch counts as merged only when a merged GitHub pull request from the checkout's origin owner, to its
+# upstream or origin repository, has the branch's local tip as its head or contains it, so rebase and squash merges are
+# recognized and branches with unpushed commits are kept. A clean linked worktree on a merged branch is removed, and a
+# clean main checkout on one switches to the default branch. Dirty worktrees, checkouts with a rebase, merge,
+# cherry-pick, or bisect in progress, and worktrees with ignored files other than build output are skipped, and
+# nothing is forced. Unless --local-only, it also deletes origin branches merged into the origin default branch.
+#
+# Usage: git-delete-merged [--local-only] [--dry-run] [<dir> ...]
+#   --local-only  Leave remote branches alone.
+#   --dry-run     Print what would be deleted, changing nothing.
 
-DEFAULT_BRANCH=`git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@'`
-CURRENT_BRANCH=`git rev-parse --abbrev-ref HEAD`
+set -uo pipefail
 
-[[ "$DEFAULT_BRANCH" == "$CURRENT_BRANCH" ]] || { echo >&2 "Currently on $CURRENT_BRANCH, first git checkout $DEFAULT_BRANCH."; exit 1; }
+local_only=false
+dry_run=false
+roots=()
+for arg in "$@"; do
+  case "$arg" in
+    --local-only) local_only=true ;;
+    --dry-run) dry_run=true ;;
+    -*) echo "Unknown option: $arg." >&2; exit 2 ;;
+    *) roots+=("$(builtin cd "$arg" && pwd)") || exit 2 ;;
+  esac
+done
 
-git branch -r --merged | awk -F'/' "/^ *origin/{if(!match(\$0, /(>|$DEFAULT_BRANCH)/)){print \$2}}" | xargs git push origin --delete
+command -v gh > /dev/null || { echo "gh is not installed." >&2; exit 1; }
+gh auth status > /dev/null 2>&1 || { echo "gh is not authenticated, run gh auth login." >&2; exit 1; }
 
-# https://medium.com/opendoor-labs/cleaning-up-branches-with-githubs-squash-merge-43138cc7585e
-comm -12 <(git branch | sed "s/ *//g" | sort) <(git remote prune origin | sed "s/^.*origin\///g" | sort) | xargs git branch -D
+# Ignored files a removed worktree may lose, matched by file or directory name; any other keeps the worktree.
+build_output=" node_modules coverage dist pkg target tmp log .bundle .rspec_status .eslintcache .DS_Store Gemfile.lock package-lock.json yarn.lock pnpm-lock.yaml Cargo.lock "
+
+deleted=0
+skipped=0
+failed=0
+
+log() { echo "$(date '+%F %T'): $*"; }
+
+run() {
+  $dry_run && return 0
+  "$@" < /dev/null
+}
+
+slug() {
+  git remote get-url "$1" 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's#\.git$##'
+}
+
+# Whether the worktree at $1 has ignored files other than build output.
+has_precious_ignored() {
+  local path name
+  while IFS= read -r path; do
+    name="$(basename "${path%/}")"
+    [[ "$build_output" == *" $name "* ]] || return 0
+  done < <(git -C "$1" status --porcelain --ignored 2>/dev/null | sed -n 's/^!! //p')
+  return 1
+}
+
+# Whether any worktree of the current checkout has an operation in progress.
+operation_in_progress() {
+  local wt marker
+  while IFS= read -r wt; do
+    for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+      [[ -e "$(git -C "$wt" rev-parse --path-format=absolute --git-path "$marker" 2>/dev/null)" ]] && return 0
+    done
+  done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+  return 1
+}
+
+# Prints "<state> <head>" of the pull request from $owner's branch $1 to repository $2, preferring a merged one.
+pull_request() {
+  gh pr list -R "$2" --head "$1" --state all --limit 20 --json state,headRefOid,headRepositoryOwner \
+    --jq "[.[] | select(.headRepositoryOwner.login == \"$owner\")] | (map(select(.state == \"MERGED\")) + .)[0] // empty | \"\(.state) \(.headRefOid)\"" \
+    < /dev/null 2>/dev/null
+}
+
+# Cleans up the checkout at $1.
+delete_merged() {
+  local dir="$1" origin upstream remote error default main branch tip wt result state head repo merged
+  # Version managers loaded by the login shell, such as rvm, redefine cd.
+  builtin cd "$dir" || return
+  origin="$(slug origin)"
+  [[ -n "$origin" ]] || return
+  # Only the default branch: nothing to delete.
+  [[ "$(git for-each-ref refs/heads | wc -l)" -gt 1 ]] || return
+  upstream="$(slug upstream)"
+  owner="${origin%%/*}"
+  if operation_in_progress; then
+    log "Skipping $dir: an operation is in progress."
+    skipped=$((skipped + 1))
+    return
+  fi
+  # Only origin and upstream matter; other remotes, such as deploy targets, may no longer exist.
+  for remote in origin upstream; do
+    git remote get-url "$remote" > /dev/null 2>&1 || continue
+    error="$(git fetch --prune --quiet "$remote" < /dev/null 2>&1)" ||
+      log "Could not fetch $remote in $dir, using its known state: $(echo "$error" | grep -m 1 -iE '^(error|fatal):' || echo "$error" | tail -1)"
+  done
+  default="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)"
+  default="${default#origin/}"
+  if [[ -z "$default" ]]; then
+    if git show-ref -q refs/heads/main; then default=main; else default=master; fi
+  fi
+  main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+
+  while read -r -u 4 branch tip; do
+    [[ "$branch" == "$default" || "$branch" == gh-pages ]] && continue
+    result=""
+    for repo in $upstream $origin; do
+      result="$(pull_request "$branch" "$repo")"
+      [[ -n "$result" ]] && break
+    done
+    state="${result%% *}"
+    head="${result#* }"
+    [[ "$state" == MERGED ]] || continue
+    if [[ "$head" != "$tip" ]] && ! { git cat-file -e "$head^{commit}" 2>/dev/null && git merge-base --is-ancestor "$tip" "$head"; }; then
+      log "Keeping $dir $branch: it has commits that are not in the merged $repo pull request."
+      continue
+    fi
+    wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')"
+    if [[ -n "$wt" ]]; then
+      if [[ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]]; then
+        log "Skipping $dir $branch: $wt has uncommitted changes."
+        skipped=$((skipped + 1))
+        continue
+      fi
+      if [[ "$wt" == "$main" ]]; then
+        log "Switching $wt from merged $branch to $default."
+        run git -C "$wt" switch -q "$default" || { failed=$((failed + 1)); continue; }
+      else
+        if has_precious_ignored "$wt"; then
+          log "Skipping $dir $branch: $wt has ignored files other than build output."
+          skipped=$((skipped + 1))
+          continue
+        fi
+        log "Removing worktree $wt."
+        run git worktree remove "$wt" || { failed=$((failed + 1)); continue; }
+      fi
+    fi
+    log "Deleting $dir $branch, merged in $repo."
+    if run git branch -q -D "$branch"; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi
+  done 4< <(git for-each-ref --format='%(refname:short) %(objectname)' refs/heads)
+  run git worktree prune
+
+  if ! $local_only && git show-ref -q "refs/remotes/origin/$default"; then
+    merged="$(git branch -r --merged "origin/$default" --format='%(refname:short)' | sed -n 's#^origin/##p' | grep -vxE "HEAD|origin|$default")"
+    if [[ -n "$merged" ]]; then
+      log "Deleting origin branches merged into $default in $dir: ${merged//$'\n'/ }."
+      # shellcheck disable=SC2086 # One argument per branch.
+      run git push -q origin --delete $merged || failed=$((failed + 1))
+    fi
+  fi
+}
+
+$dry_run && log "Dry run, changing nothing."
+if [[ ${#roots[@]} -eq 0 ]]; then
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not in a Git checkout; give directories to scan." >&2; exit 2; }
+  delete_merged "$top"
+else
+  for root in "${roots[@]}"; do
+    while IFS= read -r -u 3 gitdir; do
+      delete_merged "$(dirname "$gitdir")"
+    done 3< <(find "$root" -maxdepth 4 -name .git -type d -prune 2>/dev/null)
+  done
+fi
+log "Deleted $deleted branches, skipped $skipped, failed $failed."
+[[ "$failed" -eq 0 ]]

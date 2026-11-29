@@ -9,6 +9,7 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | LaunchAgent | Schedule | Log |
 | --- | --- | --- |
 | [com.dblock.cargo-clean-all](LaunchAgents/com.dblock.cargo-clean-all.plist) | Sundays at 3:00. | `~/Library/Logs/cargo-clean-all.log` |
+| [com.dblock.git-delete-merged](LaunchAgents/com.dblock.git-delete-merged.plist) | Sundays at 3:30, running [git-delete-merged](../../bash/bin/git-delete-merged) `--local-only` to delete local branches of every checkout under `~/source` whose GitHub pull request merged, with their clean worktrees, leaving remote branches alone. | `~/Library/Logs/git-delete-merged.log` |
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every other Saturday at 3:00. | `~/Library/Logs/update-dependencies.log` |
 

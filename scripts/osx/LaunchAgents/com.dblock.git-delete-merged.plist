@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.dblock.git-delete-merged</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-l</string>
+    <string>/Users/dblock/source/dotfiles/bash/bin/git-delete-merged</string>
+    <string>--local-only</string>
+    <string>/Users/dblock/source</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>0</integer>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/dblock/Library/Logs/git-delete-merged.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/dblock/Library/Logs/git-delete-merged.error.log</string>
+</dict>
+</plist>
