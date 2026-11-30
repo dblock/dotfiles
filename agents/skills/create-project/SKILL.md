@@ -35,6 +35,8 @@ Include the initial documentation and separate CI workflows described below in t
 
 Configure scaffold linting to enforce title-case Markdown headings: for Ruby enable `Markdown/HeadingCapitalization` from `rubocop-prose` with `Style: title_case`; for JavaScript configure `eslint-plugin-markdown-preferences`'s `heading-casing` rule; for Rust enable rumdl's `MD063` with `style = "title_case"`, listing lowercase project names in `ignore-words`. Keep YAML workflow, job, and step display names in Title Case as a documented convention, preserving proper names, acronyms, identifiers, and expressions. No dedicated linting is needed for YAML display-name capitalization; do not add a custom checker solely for this convention. Include the conventions and actual lint commands in AGENTS and CONTRIBUTING.
 
+Add `.github/FUNDING.yml` with `github: [<username>]` so the repository shows a Sponsor button, and a `SECURITY.md` with `## Supported Versions` and `## Reporting a Vulnerability` sections that asks reporters not to open public issues and to report privately through GitHub's private vulnerability reporting, linking `https://github.com/<owner>/<repo>/security/advisories/new`. Do not name an email address or third-party security contact.
+
 Add `.gitignore` before installing dependencies or generating artifacts. For Ruby gems, ignore `.bundle/`, `Gemfile.lock`, `.rspec_status`, `coverage/`, `pkg/`, `vendor/`, and `.ruby-lsp/`; for JavaScript packages, ignore `node_modules/`, `coverage/`, and generated package tarballs, but commit `package-lock.json`; for Rust crates, ignore `target/` and coverage output such as `lcov.info`, but commit `Cargo.lock`. Ignore project-specific generated files and local secrets without hiding tracked sources, fixtures, or logo assets. Preserve existing ignore rules.
 
 Add a root `AGENTS.md` with concise, actionable instructions for automated contributors; refine it after implementation. Start with `# Working on <project>` and a direction to read CONTRIBUTING and DESIGN. Cover the project's purpose and non-goals, implementation/test locations, supported runtimes and public dependency APIs, concrete invariants, prohibited shortcuts, and actual validation commands.
@@ -55,6 +57,8 @@ Immediately after pushing the authorized bootstrap and setting the default branc
 
 Configure repository merge options with `allow_squash_merge=false`, `allow_rebase_merge=true`, and `allow_merge_commit=false`, and enable automatic deletion of merged PR branches with `delete_branch_on_merge=true`; read them back to verify. This implements the shared unconditional rebase-merge preference.
 
+Enable private vulnerability reporting with `gh api -X PUT repos/<owner>/<repo>/private-vulnerability-reporting` and read back `gh api repos/<owner>/<repo>/private-vulnerability-reporting --jq .enabled` to verify it is `true`, so the `SECURITY.md` link works. Once `FUNDING.yml` is on the default branch, confirm the repository page shows the Sponsor button; if it does not, ask the user to enable Sponsorships under the repository's Settings, General, Features rather than claiming it is configured.
+
 Apply the shared validation, attribution, and PR-verification rules to every push and PR. The README-only bootstrap has no project checks yet; validate the scaffold before pushing its branch. Use the shared stacked-PR workflow for subsequent changes while preserving this skill's review gates.
 
 ## 4. Implement With Tests
@@ -69,7 +73,7 @@ During the initial implementation, aim for coverage close to 100% of project-own
 
 ## 5. Document
 
-Create README, CHANGELOG, CONTRIBUTING, RELEASING, and DESIGN using the shared documentation and changelog conventions. README must have explicit `## Installation`, `## Usage`, `## Contributing`, and `## License` sections, plus `## Configuration` after Usage when needed. In the scaffold, state clearly if usage is not implemented yet rather than inventing an example.
+Create README, CHANGELOG, CONTRIBUTING, RELEASING, SECURITY, and DESIGN using the shared documentation and changelog conventions. README must have explicit `## Installation`, `## Usage`, `## Contributing`, and `## License` sections, plus `## Configuration` after Usage when needed. In the scaffold, state clearly if usage is not implemented yet rather than inventing an example.
 
 CONTRIBUTING starts with `# Contributing` and uses `## Setup and Validation` (requirements and actual install/test/lint/package/coverage commands), `## Tests` (test layout and real integration fixtures), and `## Pull Requests` (the applicable shared branch, stacked-PR, commit, and rebase-only merge policy, affected documentation, changelog rules, and a RELEASING link). Include only applicable project specifics.
 
