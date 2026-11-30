@@ -11,7 +11,7 @@ Read the [shared development instructions](../../instructions.md) first. They de
 
 Prepare and validate the scaffold locally, then create the GitHub repository and open the scaffold as the first PR before implementing functionality. Include code and documentation linting in the scaffold; implementation and artwork follow in focused PRs.
 
-Pause for user review and explicit approval after agreeing scope and design, after opening the scaffold PR, and after opening the implementation PR. Present the outcome and wait rather than automatically continuing. Incorporate requested adjustments into the current PR, validate, amend, and push without asking permission to update it; then wait for approval to proceed to the next phase. Resume from the current phase when the user says to continue. Also show logo concept previews and obtain approval of the selected preview before finalizing artwork. The benchmark, performance, CI-performance, and documentation-review steps below are focused follow-up PRs stacked in that order; pause after opening each. Local-only or other explicit user limits override these gates and PR steps.
+Pause for user review and explicit approval after agreeing scope and design; present the outcome and wait rather than automatically continuing. After opening the scaffold PR, do not wait for its review: implement the agreed features in focused PRs stacked on it, then continue through the follow-up steps below in order, each stacked on the previous PR and registered as a native GitHub stack. Incorporate review feedback into the PR it concerns, validate, amend, push without asking permission, and restack the PRs above it. Still stop for choices only the user can make, such as approving the selected logo preview before finalizing artwork (keep working on other PRs meanwhile), and for actions that need separate authorization, such as publishing, tags, trusted publishers, and credentials. Local-only or other explicit user limits override these PR steps.
 
 ## 1. Define and Agree
 
@@ -59,7 +59,7 @@ Configure repository merge options with `allow_squash_merge=false`, `allow_rebas
 
 Enable private vulnerability reporting with `gh api -X PUT repos/<owner>/<repo>/private-vulnerability-reporting` and read back `gh api repos/<owner>/<repo>/private-vulnerability-reporting --jq .enabled` to verify it is `true`, so the `SECURITY.md` link works. Once `FUNDING.yml` is on the default branch, confirm the repository page shows the Sponsor button; if it does not, ask the user to enable Sponsorships under the repository's Settings, General, Features rather than claiming it is configured.
 
-Apply the shared validation, attribution, and PR-verification rules to every push and PR. The README-only bootstrap has no project checks yet; validate the scaffold before pushing its branch. Use the shared stacked-PR workflow for subsequent changes while preserving this skill's review gates.
+Apply the shared validation, attribution, and PR-verification rules to every push and PR. The README-only bootstrap has no project checks yet; validate the scaffold before pushing its branch. Use the shared stacked-PR workflow for subsequent changes, stacking each on the previous PR without waiting for review.
 
 ## 4. Implement With Tests
 
@@ -113,7 +113,7 @@ Once implementation is ready, apply the shared final-validation policy before co
 
 Build the gem with `bundle exec rake build`, create an npm tarball with `npm pack`, or package the crate with `cargo package --locked` and install it with `cargo install --path` from the unpacked `target/package` directory into a temporary root, then perform the shared real-artifact consumer validation. Examples: [exact-archive validation and release procedure](https://github.com/dblock/eslint-plugin-portable-paths/pull/9) and [empty-archive override regression and recovery](https://github.com/dblock/eslint-plugin-markdown-preferences-paragraph/pull/18).
 
-Commit the validated implementation and open its PR using the shared branch, attribution, and verification rules; pause for the required review.
+Commit the validated implementation and open its PR stacked on the scaffold PR using the shared branch, attribution, and verification rules, then continue to the next step.
 
 ## 8. Refine Documentation Linting
 
