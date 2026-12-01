@@ -47,6 +47,14 @@ if command -v copilot >/dev/null 2>&1; then
   fi
 fi
 
+# herdr, the terminal workspace the agents run in: its configuration, and its integrations reporting Claude Code and
+# Copilot CLI sessions to it, which keep their herdr-managed hook scripts current.
+link_agent_file "$DOTFILES_DIR/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+if command -v herdr >/dev/null 2>&1; then
+  herdr integration install claude >/dev/null
+  herdr integration install copilot >/dev/null
+fi
+
 # Shared skills, linked into both tools.
 for skill_dir in "$DOTFILES_DIR"/agents/skills/*; do
   [[ -f "$skill_dir/SKILL.md" ]] || continue

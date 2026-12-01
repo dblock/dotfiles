@@ -12,6 +12,8 @@ mkdir -p "$tmp/bin" "$COPILOT_HOME"
 touch "$HOME/.bashrc"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/copilot"
 chmod +x "$tmp/bin/copilot"
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$tmp/herdr.log" >"$tmp/bin/herdr"
+chmod +x "$tmp/bin/herdr"
 settings="$COPILOT_HOME/settings.json"
 jq -n '{theme: "light", sessionManagementTools: {create: false}}' >"$settings"
 
@@ -23,6 +25,10 @@ jq -e '.theme == "light" and .sessionManagementTools == {
   "$dotfiles_dir/agents/copilot/copilot.instructions.md" ]]
 [[ "$(readlink "$HOME/.claude/hooks")" == "$dotfiles_dir/agents/claude/hooks" ]]
 echo "ok - setup enables the Copilot session tools and preserves unrelated settings"
+
+[[ "$(readlink "$HOME/.config/herdr/config.toml")" == "$dotfiles_dir/herdr/config.toml" ]]
+[[ "$(cat "$tmp/herdr.log")" == $'integration install claude\nintegration install copilot' ]]
+echo "ok - setup links the herdr configuration and installs its Claude Code and Copilot CLI integrations"
 
 first="$(cat "$settings")"
 bash "$dotfiles_dir/scripts/setup.sh" >/dev/null

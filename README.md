@@ -22,7 +22,7 @@
 
 See [scripts/setup.sh](scripts/setup.sh), YMMV.
 
-See [agents](agents/README.md) for the instructions and skills shared by Claude Code and GitHub Copilot CLI, [macOS](scripts/osx/README.md) for scheduled jobs, and the [Hadoop](hadoop/README.md) and [Hive](hive/README.md) notes.
+See [agents](agents/README.md) for the instructions and skills shared by Claude Code and GitHub Copilot CLI, [macOS](scripts/osx/README.md) for scheduled jobs, [herdr](herdr/README.md) for the terminal workspace the agents run in, and the [Hadoop](hadoop/README.md) and [Hive](hive/README.md) notes.
 
 ## Contributing
 
