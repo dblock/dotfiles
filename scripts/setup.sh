@@ -55,6 +55,10 @@ if command -v herdr >/dev/null 2>&1; then
   herdr integration install copilot >/dev/null
 fi
 
+# Karabiner-Elements key remapping (see karabiner/README.md). Link the directory, since Karabiner replaces
+# karabiner.json when it saves.
+link_agent_file "$DOTFILES_DIR/karabiner" "$HOME/.config/karabiner"
+
 # Shared skills, linked into both tools.
 for skill_dir in "$DOTFILES_DIR"/agents/skills/*; do
   [[ -f "$skill_dir/SKILL.md" ]] || continue
