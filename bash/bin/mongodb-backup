@@ -29,9 +29,10 @@ set -euo pipefail
 # launchd starts jobs with a minimal PATH, without Homebrew.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-# Keep the Mac awake until the backup finishes: launchd runs the job during a brief wake, and sleeping mid-dump drops
-# the connection and fails the database being dumped.
-caffeinate -i -w $$ &
+# Keep the Mac awake until the backup finishes: launchd runs the job during a brief maintenance wake (DarkWake), and
+# sleeping mid-dump drops the connection and fails the database being dumped. -i alone only prevents idle sleep, which
+# a DarkWake ignores; -s prevents system sleep, but only on AC power.
+caffeinate -i -s -w $$ &
 
 root="${1:-$HOME/Dropbox/Personal/DigitalOcean/mongo/backup}"
 keep_days=30
