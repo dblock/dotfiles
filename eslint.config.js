@@ -49,7 +49,7 @@ export default [
       "markdown-preferences/table-pipe-alignment": "off",
       "markdown-preferences/heading-casing": ["error", {
         style: "Title Case",
-        preserveWords: [...resources.defaultPreserveWords, "CI", "iMessage", "macOS", "PR", "PRs", "README"],
+        preserveWords: [...resources.defaultPreserveWords, "CI", "Homebrew", "iMessage", "macOS", "PR", "PRs", "README", "RubyGems"],
       }],
       // Its fix turns relative links such as [ruby.md](ruby.md) into <ruby.md>, which GitHub does not link.
       "markdown-preferences/prefer-autolinks": "off",

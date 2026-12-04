@@ -1,11 +1,11 @@
 ---
 name: modernize-project
-description: Modernize stale Ruby gem and JavaScript repositories in stacked PRs — move Travis or broken CI to GitHub Actions on current runtimes, add documentation linting and clean up Markdown, speed up CI, update Danger, and update dependencies — working on several repositories in parallel background tasks. Use when asked to modernize, refresh, or revive one or more repositories, to bring a project's CI, docs, or tooling up to date, or to find which maintained projects need modernization.
+description: Modernize stale Ruby and JavaScript repositories in parallel as stacked PRs - GitHub Actions CI on current runtimes, documentation linting, faster CI, current Danger, and updated dependencies. Use when asked to modernize, refresh, or revive repositories, to bring a project's CI, docs, or tooling up to date, or to find which projects need modernization.
 ---
 
 # Modernize Project
 
-Bring a repository that has not been touched in a while up to current conventions and current dependencies as a native GitHub stack of small PRs, one concern per PR, each with green CI. Explicit user limits override these defaults. Follow the shared development instructions in [instructions.md](../../instructions.md) for locating or cloning checkouts, branch naming, stacked PRs, changelogs, version verification, validation, commits, and PR text.
+Bring a repository that has not been touched in a while up to current conventions and current dependencies as a native GitHub stack of small PRs, one concern per PR, each with green CI. Explicit user limits override these defaults. The shared development instructions in [instructions.md](../../instructions.md), which are already loaded, cover locating or cloning checkouts, branch naming, stacked PRs, changelogs, version verification, validation, commits, and PR text.
 
 Do not merge, release, tag, bump a released version, configure trusted publishers, or raise a package's minimum runtime (`required_ruby_version`, `engines`); report those as decisions for the user. Open regular PRs, not drafts, unless the repository's instructions say otherwise.
 
