@@ -146,13 +146,35 @@ Stack performance work on the benchmark PR.
 - Compare the same command on the base and the change on the same idle machine over several alternating runs, and report medians and each optimization's individual impact in the PR.
 - Keep DESIGN to the resulting design, its rationale, and rejected options with reasons, not a profiling diary.
 
-## 13. Review CI Performance in a Follow-up PR
+## 13. Optimize CI in a Follow-up PR
 
-Measure CI timing with `gh run list` and `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`, comparing per-job and per-step durations across several recent runs.
+Make CI simpler first, then faster. Measure before changing anything: read per-job and per-step durations with `gh run list` and `gh api repos/<owner>/<repo>/actions/runs/<id>/jobs` across several recent runs, and find the slowest steps.
 
-- Look for easy wins: missing dependency caching, redundant installs or matrix entries, slow steps that repeat work, and a missing `concurrency` group.
-- Do not weaken coverage of supported runtimes, operating systems, or real-artifact validation to save time.
-- Measure each change on the PR's own runs against its base, and report before-and-after job times. Single runs vary by several seconds, so compare steps, not only totals, and drop changes with no measurable improvement.
+Simplify:
+
+- Keep one workflow per concern, each setting up only the runtime and tools it needs. Fold near-duplicate workflows and jobs into one.
+- Keep the choice of suites and commands in the project's scripts, such as npm scripts or Rake tasks, so a workflow step is one command that also runs locally.
+- Remove steps, tools, and matrix entries that check nothing another one does not already check.
+- Prefer a maintained tool to hand-written YAML. Hand-split shards, a custom cache, and a cache-warming schedule were rejected in [npm-package-release#57](https://github.com/dblock/npm-package-release/pull/57) for automatic sharding in [#59](https://github.com/dblock/npm-package-release/pull/59), which also cut the workflow from 173 lines to 60.
+
+Speed up, in this order, and stop when CI is fast enough:
+
+1. Remove repeated work: suites that run twice, subprocess launches that a test could avoid, and an expensive step that runs on every matrix entry when one entry covers it. Examples: [ruby-gem-release#38](https://github.com/dblock/ruby-gem-release/pull/38) and [rubocop-prose#124](https://github.com/dblock/rubocop-prose/pull/124).
+2. Use the dependency caching built into the setup actions. Stacked PRs cannot read their base branch's caches, so do not judge a change by a first run that missed the cache.
+3. Run tests in parallel within a job with the ecosystem's tool and a bounded number of workers. Check the slowest platform, because more workers can make Windows slower.
+4. Shard only a suite that is still slow. Balance shards by recorded runtime, split test files that dominate a shard, and avoid a setup job in front of the shards.
+
+Do not trade checks for speed:
+
+- Keep runtime floors, operating systems, and real-artifact validation.
+- Keep every scenario and assertion, including cheap regression guards. Coverage stays the same; compare covered lines before and after.
+- Never cancel default-branch or release runs.
+
+Measure and report:
+
+- Compare the PR's own runs against its base, as medians of three to five runs or re-run attempts, with links to the runs. Single runs vary by several seconds, so compare steps, not only totals.
+- Leave out queue time, and report waiting time and runner time separately. A step removed from one of two parallel jobs saves runner time but not waiting time.
+- Drop changes with no measurable improvement, and say what was tried. Run risky experiments in a throwaway PR, record the result in a comment, and close it.
 - Document retained CI conventions in AGENTS and CONTRIBUTING.
 
 ## 14. Review Documentation for End Users in a Follow-up PR
