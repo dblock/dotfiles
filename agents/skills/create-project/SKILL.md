@@ -181,12 +181,14 @@ Measure and report:
 
 Review all Markdown once behavior has settled, reading README as someone installing the package for the first time.
 
-- Lead with what the project does and a tiny example of its output.
-- Keep Installation and Usage minimal and ready to copy and paste, and show configuration examples as the smallest addition to the Usage setup.
+- Lead with what the project does and why to use it. Leave raw machine output, such as a JSON result, out of the introduction.
+- Keep README to what a first use needs: Installation, the smallest working setup in Usage, and the exact numbered steps from an empty project to a first result, ending with what the user should see. Say only what the reader must do, so drop remarks about what needs no action.
+- Show the smallest real file instead of describing its rules, for example a five-line version file instead of a sentence listing where a version may live, and leave optional files out of it.
+- Move configuration, extension points such as hooks, command and workflow reference, testing helpers, and limitations into one page per topic in `docs/`, and link each page from a `## Documentation` section in README with one line on what it covers. Point DESIGN and other documents at those pages, and record the split in AGENTS.
 - Explain only the behavior users need to predict results, and clarify options users are likely to confuse with a one-line distinction and an example each.
-- State requirements as exact version ranges, and move caveats into a short Limitations list.
+- State requirements as exact version ranges.
 - Verify every documented behavior, default, and message against the code.
 - Write as if `0.1.0` were already published, so the documentation is ready on release day: drop "not published yet" caveats and use the real registry install command, while keeping the version, the CHANGELOG `(Next)` heading, and RELEASING unchanged until the release happens.
-- Simplify contributor documents without losing invariants: DESIGN links to README for user-facing options and limitations and keeps only current design and rationale, and long paragraphs that enumerate files, invariants, or steps in CONTRIBUTING and AGENTS become lists.
+- Simplify contributor documents without losing invariants: DESIGN links to README and `docs/` for user-facing options and limitations and keeps only current design and rationale, and long paragraphs that enumerate files, invariants, or steps in CONTRIBUTING and AGENTS become lists.
 
 Run the documentation lint, and add a changelog entry for meaningful documentation improvements.
