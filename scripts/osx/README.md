@@ -15,6 +15,11 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.update-profile](LaunchAgents/com.dblock.update-profile.plist) | Sundays at 4:30, running [update-profile.sh](update-profile.sh) to refresh the [GitHub profile README](https://github.com/dblock/dblock) in `~/source/dblock/master` and push it; see [Update Profile](#update-profile). | `~/Library/Logs/update-profile.log` |
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every other Saturday at 3:00. | `~/Library/Logs/update-dependencies.log` |
+| [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
+
+## New Relic Sweep
+
+[newrelic-sweep.sh](newrelic-sweep.sh) runs the [newrelic-sweep](../../agents/skills/newrelic-sweep/SKILL.md) skill unattended with Claude Code every Saturday at 2:07, before update-dependencies starts, and writes each report to `~/Library/Logs/newrelic-sweep/<date>.md`, with the raw JSON output, including cost, next to it. It only reports; it opens no PRs and changes nothing. Its New Relic key and excluded apps live in `~/.config/newrelic/config.yml`, which is not in this repository. Test it with `scripts/osx/newrelic-sweep.sh --dry-run`, which verifies access and discovers apps.
 
 ## Update Dependencies
 
