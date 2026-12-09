@@ -1,3 +1,4 @@
+apdex
 autocorrection
 buildpack
 buildpacks
@@ -11,6 +12,7 @@ dev
 Dockerfiles
 dylint
 Dylint
+env
 ESM
 fmt
 fue
@@ -41,6 +43,8 @@ mongoid
 Mongoid
 MOV
 MSRV
+newrelic
+NRQL
 posebook
 PR's
 Rakefile
@@ -55,7 +59,7 @@ ruleset's
 rumdl
 rumdl's
 SMS
-strava
+Strava
 SVG
 tokio
 toml
