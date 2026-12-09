@@ -56,5 +56,8 @@
   "autoContinueAtUsageLimit": false,
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
-  "model": "sonnet"
+  "model": "sonnet",
+  "worktree": {
+    "bgIsolation": "none"
+  }
 }
