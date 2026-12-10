@@ -17,6 +17,10 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every other Saturday at 3:00. | `~/Library/Logs/update-dependencies.log` |
 | [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
 
+## Spotlight
+
+[spotlight.sh](spotlight.sh) installs [mdexclude](https://github.com/mattt/mdexclude) with Homebrew and excludes `~/source`, `~/.claude` and the Dropbox folder that [mongodb-backup](../../bash/bin/mongodb-backup) writes to from Spotlight, the same as System Settings, Spotlight, Search Privacy. Agents and backups constantly write to these folders, and indexing them takes a lot of CPU under load. The rest of Dropbox stays indexed. Rerun it on a new Mac; folders that are already excluded are skipped. Files in excluded folders no longer appear in Spotlight search or `mdfind`.
+
 ## New Relic Sweep
 
 [newrelic-sweep.sh](newrelic-sweep.sh) runs the [newrelic-sweep](../../agents/skills/newrelic-sweep/SKILL.md) skill unattended with Claude Code every Saturday at 2:07, before update-dependencies starts, and writes each report to `~/Library/Logs/newrelic-sweep/<date>.md`, with the raw JSON output, including cost, next to it. It only reports; it opens no PRs and changes nothing. Its New Relic key and excluded apps live in `~/.config/newrelic/config.yml`, which is not in this repository. Test it with `scripts/osx/newrelic-sweep.sh --dry-run`, which verifies access and discovers apps.

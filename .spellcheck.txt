@@ -37,6 +37,7 @@ Markdownlint
 Markdownlint's
 MCP
 md
+mdexclude
 mispredicted
 mongodb
 mongoid
