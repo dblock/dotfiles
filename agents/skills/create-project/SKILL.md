@@ -131,7 +131,7 @@ Add benchmarks so later performance work has a baseline.
 - Generate realistic, deterministic inputs with a seeded generator at several sizes and shapes, such as 100, 1,000, and 5,000 items, in owned temporary directories instead of committing large fixtures.
 - Before timing, check that each run still produces the expected results, so a benchmark cannot measure broken behavior.
 - Measure each expensive phase separately, and the end-to-end path through the public entry point or host, such as a full ESLint run with and without the rule.
-- Provide a full command and a quick profile. Run the quick profile once in CI as a Benchmarks job that posts its table to the job summary, without asserting thresholds, because runners vary.
+- Provide a full command and a quick profile. Put the quick profile in its own `benchmarks.yml` workflow with a `workflow_dispatch` trigger only, so it runs on demand and never on pull requests or pushes: it asserts nothing, so it checks no change, and it needs a full build whose downloads can fail a pull request. It posts its table to the job summary, without asserting thresholds, because runners vary.
 - Document how to run and compare benchmarks in CONTRIBUTING, and in AGENTS require keeping them working and reporting measured before-and-after numbers for performance changes.
 - Include a baseline results table, with the runtime version and CPU, in the PR.
 
