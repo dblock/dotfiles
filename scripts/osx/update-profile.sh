@@ -4,7 +4,8 @@
 # annotations; when it reports projects that qualify but are not listed, or listed ones that no longer qualify, Claude
 # Code runs unattended to add, exclude, or remove them following the repository's AGENTS.md. scripts/banner.py then
 # redraws the animated contribution graph banners from the current contributions and star total, and their alt text in
-# README.md. Once `scripts/profile.py --check` passes, the changes are committed and pushed to master.
+# README.md. Once `scripts/profile.py --check` passes, the changes are committed and pushed to master, with a summary
+# from update-profile-changes.py in the commit message.
 #
 # Usage: update-profile.sh [--dry-run]
 #   --dry-run  Report what would change, leaving the checkout as it was and without running Claude.
@@ -113,15 +114,17 @@ if [[ -z "$(git status --porcelain)" ]]; then
 fi
 
 git add -A README.md projects.json data assets
+# The commit message lists the changed star and contributor counts and the projects added, removed, and excluded.
+changes="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/update-profile-changes.py")" ||
+  fail "update-profile-changes.py failed."
 if $claude; then
-  git commit -q -F - <<'EOF' || fail "Could not commit in $repo."
-Update projects, stars, and contributors.
-
-Co-Authored-By: Claude <noreply@anthropic.com>
-EOF
+  message="Update projects, stars, and contributors."
 else
-  git commit -q -m "Update stars and contributors." || fail "Could not commit in $repo."
+  message="Update stars and contributors."
 fi
+if [[ -n "$changes" ]]; then message+=$'\n\n'"$changes"; fi
+if $claude; then message+=$'\n\n'"Co-Authored-By: Claude <noreply@anthropic.com>"; fi
+printf '%s\n' "$message" | git commit -q -F - || fail "Could not commit in $repo."
 git push -q origin master < /dev/null || fail "Could not push $repo; the commit is local."
 log "Pushed $(git rev-parse --short HEAD) to dblock/dblock."
 notify update-profile "Pushed $(git rev-parse --short HEAD) to dblock/dblock."
