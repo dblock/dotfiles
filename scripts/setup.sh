@@ -11,6 +11,9 @@ echo "Setting up from $DOTFILES_DIR ..."
 [[ ! -s "$HOME/.jsbeautifyrc" ]] && ln -s "$DOTFILES_DIR/bash/.jsbeautifyrc" "$HOME/.jsbeautifyrc"
 [[ ! -s "$HOME/.inputrc" ]] && ln -s "$DOTFILES_DIR/bash/.inputrc" "$HOME/.inputrc"
 
+# Lint Markdown before every commit that changes it.
+git -C "$DOTFILES_DIR" config core.hooksPath .githooks
+
 # Link $2 to $1. Re-point links that already point into this repository (so moved files are
 # picked up); leave any other existing file or link alone.
 link_agent_file() {

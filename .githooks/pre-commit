@@ -1,0 +1,10 @@
+#!/bin/bash
+# Lint before a commit that adds or changes Markdown, the same check CI runs on pushes to master.
+# Enabled by scripts/setup.sh with `git config core.hooksPath .githooks`.
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.(md|markdown)$'; then
+  if [[ ! -d node_modules ]]; then
+    echo "Run npm ci before committing Markdown." >&2
+    exit 1
+  fi
+  npm run lint --silent || exit 1
+fi
