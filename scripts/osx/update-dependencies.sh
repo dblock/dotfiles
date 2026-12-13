@@ -59,7 +59,7 @@ if $dry_run; then
   prompt="/update-dependencies Dry run, unattended: nobody can answer questions. Do only Discover Projects and Locate Checkouts, change nothing in any checkout or on GitHub, and report the active, dormant, and inactive counts, the active projects with their checkout paths, and the missing checkouts."
 else
   report="$log_dir/$(date +%F).md"
-  prompt="/update-dependencies Unattended scheduled run: nobody can answer questions. Sweep active projects only; do not ask about dormant projects, missing checkouts, or authentication, and list them in the report instead. If doctl is not authenticated, continue without App Platform data. Run at most 4 subagents at a time and sweep at most 10 projects, most recently active first; list the rest as deferred in the report. Wait for every background subagent and CI watch to finish before writing the final report."
+  prompt="/update-dependencies Unattended scheduled run: nobody can answer questions. Sweep active projects only; do not ask about dormant projects, missing checkouts, or authentication, and list them in the report instead. If doctl is not authenticated, continue without App Platform data. Run at most 4 subagents at a time and sweep at most 25 projects, most recently active first; list the rest as deferred in the report. Wait for every background subagent and CI watch to finish before writing the final report."
 fi
 
 echo "$(date '+%F %T'): Starting sweep, writing $report."
@@ -69,7 +69,7 @@ status=0
 json="${report%.md}.json"
 # Auto mode approves routine actions with a safety classifier, and denies, rather than prompts for, anything else.
 # Stop at an estimated $50, a safety net well above the expected cost; the estimate is client-side and can be passed.
-caffeinate -i "$claude_bin" -p "$prompt" --model sonnet --max-budget-usd 50 --permission-mode auto --permission-prompts none --output-format json \
+caffeinate -i "$claude_bin" -p "$prompt" --model sonnet --max-budget-usd 100 --permission-mode auto --permission-prompts none --output-format json \
   > "$json" || status=$?
 jq -r '.result // empty' "$json" > "$report" 2>/dev/null || true
 cost="$(jq -r '.total_cost_usd // empty' "$json" 2>/dev/null || true)"
