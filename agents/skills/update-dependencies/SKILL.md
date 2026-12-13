@@ -9,7 +9,7 @@ Sweep every active project in one pass: apply minor and patch updates in each lo
 
 Ecosystem specifics live in guides next to this file: [ruby.md](ruby.md) for Bundler and Ruby, [javascript.md](javascript.md) for npm, Yarn, pnpm, and Node.js, and [other.md](other.md) for Cargo, Python, Java, Elixir, Go, and the rest. Read the guide for every ecosystem a project uses; one project often uses several, such as Bundler and npm.
 
-Do not merge PRs, deploy, or change anything on DigitalOcean. Follow the shared development instructions for branch naming, version verification, validation, commits, and PRs. Do not add changelog entries for dependency upgrades unless the project requires them, as described under Commit and Open a PR; this overrides the shared changelog instructions.
+Do not merge PRs, deploy, or change anything on DigitalOcean, with one exception: the base PR of a project that is opted in to merging, as described under Merge on Green. Follow the shared development instructions for branch naming, version verification, validation, commits, and PRs. Do not add changelog entries for dependency upgrades unless the project requires them, as described under Commit and Open a PR; this overrides the shared changelog instructions.
 
 ## Discover Projects
 
@@ -17,7 +17,7 @@ By default, sweep every active project. If the user names one project, as `owner
 
 Discover projects every time rather than keeping a list of them, since they include private repositories. Never write private repository names into files, issues, or other external services; the final terminal report is the only place to list them. Public examples include `dblock/slack-strava`, `dblock/discord-strava`, and `dblock/posebook`.
 
-1. Read the project lists: `~/.config/update-dependencies/projects.yml`, linked from [projects.yml](projects.yml) by the dotfiles setup script, and `~/.config/update-dependencies/projects.local.yml` if it exists. Both have `include` and `exclude` lists of `owner/repo` or `owner/*` entries. `projects.yml` is public, so add only public repositories and owners to it; private ones go in `projects.local.yml`, which is never committed.
+1. Read the project lists: `~/.config/update-dependencies/projects.yml`, linked from [projects.yml](projects.yml) by the dotfiles setup script, and `~/.config/update-dependencies/projects.local.yml` if it exists. Both have `include`, `exclude`, and `merge` lists of `owner/repo` or `owner/*` entries. `projects.yml` is public, so add only public repositories and owners to it; private ones go in `projects.local.yml`, which is never committed. `merge` lists the projects that opt in to merging their base PR when its checks are green, as described under Merge on Green; the lists in both files are combined, it applies to a project only if the sweep covers it, and `exclude` wins over it.
 2. List writable repositories with one call, `gh api --paginate 'user/repos?affiliation=owner,organization_member,collaborator&per_page=100' --jq '.[] | select(.permissions.push) | [.full_name, .archived, .fork, .default_branch, .pushed_at] | @tsv'`. This covers your own repositories, organization repositories, and other users' repositories where you are a collaborator. Drop archived repositories, forks, and anything matching `exclude`.
 3. Add every `include` entry, even a fork, expanding `owner/*` with `gh repo list <owner> --no-archived`. `exclude` wins over `include`. Skip included repositories that are archived or not writable, and report them.
 4. Add App Platform projects. Run `doctl auth list` and confirm a current context; if `doctl` is missing or unauthenticated, ask the user to authenticate (`! doctl auth init`), and if they decline, continue without App Platform data and say so. Never request tokens in chat. Run `doctl apps list -o json`. For each app, read `spec.services`, `spec.workers`, `spec.jobs`, `spec.static_sites`, and `spec.functions`, and collect each component's `github` source with its `repo` and `branch`, along with the app `id` and component names for checking deployments. Deduplicate by repository; one app often has several components from the same repository, and one repository may back several apps.
@@ -116,11 +116,21 @@ Add no changelog entry unless the project requires one for every PR, through its
 
 1. Commit everything as one commit, such as `Update dependencies`.
 2. Push with `git push -u origin <branch>` and open a PR against the base branch with `gh pr create --base <branch>`, passing `--repo <owner>/<repo>` for forks, since `gh` otherwise targets the parent repository. In the description, list the updates applied (current → new), held-back updates with reasons, and the actual local validation. Add `Supersedes #<number>` for each open bot PR it supersedes, as described below.
-3. Wait for CI in the background (`gh pr checks <number> --watch`) while starting the major-upgrade stack, and fix failures on the PR's head. Do not merge.
+3. Wait for CI in the background (`gh pr checks <number> --watch`) while starting the major-upgrade stack, and fix failures on the PR's head. Do not merge, unless the project is opted in, as described under Merge on Green.
 
 ### Superseded Bot PRs
 
 In each PR, base or stacked, add one `Supersedes #<number>` line per open Dependabot or Renovate PR whose updates it fully covers, meaning it brings every dependency that bot PR changes to the same or a newer version. For a bot PR it covers only partly, write `Related to #<number>` instead. Dependabot and Renovate close their own PRs once the base branch has the update, so do not close bot PRs yourself.
+
+## Merge on Green
+
+Only a project that matches the `merge` list is merged, and only its base PR. Stacked major-upgrade PRs, and every PR of any other project, stay open for review. Listing a project in `merge` is the standing authorization to merge its base PR with a rebase merge, as the shared instructions require; nothing else authorizes a merge.
+
+1. Wait for the checks of the PR's current head with `gh pr checks <number> --watch` in the background, and confirm they belong to the pushed head (`gh pr view <number> --json headRefOid`), since a watch can return results for an earlier head after a push.
+2. Merge only when at least one check ran and every check on that head concluded `SUCCESS`, `SKIPPED`, or `NEUTRAL`. A failed, cancelled, pending, or missing check means do not merge: fix failures on the PR's head as above, and if they persist, leave the PR open and report it.
+3. Merge with `gh pr merge <number> --rebase --match-head-commit <head sha>`, with no `--admin` and no `--delete-branch`. If branch protection or a required review blocks the merge, leave the PR open and report the block; never bypass it.
+4. If major-upgrade PRs are stacked on the merged PR, rebase the lowest one onto the updated base branch without the merged commit (`git rebase --onto origin/<base> <old PR head> <branch>`), retarget it with `gh pr edit <number> --base <base>`, push with `--force-with-lease`, and re-link the remaining stack with `gh stack link`, as the shared instructions describe for partial merges.
+5. For an App Platform project, merging ships to production, so verify the deployment as described under Verify Deployments right away.
 
 ## Stack Major Upgrades
 
@@ -152,7 +162,7 @@ Finally, update the base PR description with links to the stacked PRs and the re
 
 ## Verify Deployments
 
-Only App Platform projects deploy: every app deploys on push to its deployed branch, so merging a sweep PR ships it to production. Verify deployments of merged sweep PRs, both when the user says they merged them or asks to verify deployments (run only this section then) and when Existing Branches finds an earlier sweep's merged PR in an App Platform project.
+Only App Platform projects deploy: every app deploys on push to its deployed branch, so merging a sweep PR ships it to production. Verify deployments of merged sweep PRs, when the sweep merged a PR itself under Merge on Green, when the user says they merged them or asks to verify deployments (run only this section then) and when Existing Branches finds an earlier sweep's merged PR in an App Platform project.
 
 1. Get the merge with `gh pr view <number> --json mergeCommit,mergedAt,baseRefName`, and the app IDs for the repository from discovery.
 2. List deployments with `doctl apps list-deployments <app id> -o json`. Find the earliest deployment created after `mergedAt` whose `cause_details.git_push.commit_sha` is the merge commit or contains it (`git merge-base --is-ancestor <merge commit> <deployment commit>`), since one deployment can include several pushed commits.
@@ -169,6 +179,7 @@ When all background tasks have finished, end with a single report in the termina
 - For each project: notable updates applied (current → new), held-back updates with reasons, overlapping open bot PRs, stacked PRs in order, abandoned major attempts with reasons, suggested major upgrades, and ecosystems not covered.
 - Grouped major-upgrade suggestions that apply to several projects.
 - Existing branches deleted after merge, branches left in place with reasons, and dated branch names used.
+- PRs merged under Merge on Green, and opted-in PRs left open with the failed, missing, or blocked check.
 - Deployment status for merged sweep PRs in App Platform projects: deployed, in progress, or failed with the cause and any fix PR.
 - Skipped projects and why: dirty checkout, diverged base branch, no updates, or missing checkout.
 - Projects left uncommitted because checks failed, with `git -C <path> diff` to examine them.

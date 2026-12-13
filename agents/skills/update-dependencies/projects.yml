@@ -10,3 +10,37 @@ include:
 # Repositories and owners never to sweep, even when they are active and writable.
 exclude:
   - opensearch-project/*
+
+# Repositories whose base dependency PR the sweep merges once its checks are green. Stacked major-upgrade PRs are never merged.
+merge:
+  - dblock/frontrun-rb
+  - dblock/frontrun-js
+  - dblock/frontrun-dotnet
+  - slack-ruby/slack-api-ref
+  - jenkinsci/ansicolor-plugin
+  - dblock/slack-strava
+  - dblock/discord-strava
+  - dblock/teams-strava
+  - ruby-grape/grape-on-rails
+  - dblock/already-tested
+  - dblock/excalc-rs
+  - dblock/dylint-spellcheck
+  - dblock/slack-sup
+  - dblock/slack-sup2
+  - hashie/hashie
+  - dblock/code.dblock.org
+  - dblock/posebook
+  - dblock/slack-arena
+  - dblock/slack-gamebot2
+  - ruby-grape/grape-roar
+  - vestris/slack-invite
+  - dblock/log4jna
+  - dblock/slack-gamebot
+  - dblock/run.dblock.org
+  - dblock/slack-moji
+  - dblock/art.dblock.org
+  - mongoid/mongoid.github.io
+  - slack-ruby/slack-shellbot
+  - ruby-grape/ruby-grape.github.io
+  - ruby-grape/grape-on-rack
+  - codegram/hyperclient
