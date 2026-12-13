@@ -32,7 +32,7 @@ This file is the workflow for every ecosystem. Once the ecosystem is agreed, rea
 
 Create `~/source/<repo>/master` and run `git init -b master` there. For an existing repository, inspect its status and worktrees instead, and do not overwrite work or relocate the checkout.
 
-A new repository needs a base commit for the scaffold PR. Ask for authorization to push a README-only bootstrap commit to `master`, containing only the project title and a brief description, with your tool's co-author trailer. This is the only exception to the PR-only rule; if it is declined, keep work local until the user provides a base. Then switch to `<username>/scaffold` before adding other files; later branches follow the same pattern, such as `<username>/implementation` and `<username>/logo`.
+A new repository needs a base commit for the scaffold PR. Ask for authorization to push a README-only bootstrap commit to `master`, containing only the project title and a brief description, with your tool's co-author trailer. This is the only exception to the PR-only convention; if it is declined, keep work local until the user provides a base. Then switch to `<username>/scaffold` before adding other files; later branches follow the same pattern, such as `<username>/implementation` and `<username>/logo`.
 
 The scaffold contains, using ecosystem tooling where useful and the guide's specifics:
 
@@ -55,7 +55,7 @@ The latest scaffold example is [ruby-gem-release PR #1](https://github.com/dbloc
 Validate the scaffold's setup, lint and test commands, and package construction, and commit it as one commit without claiming that functionality is implemented. Then, with `gh`:
 
 1. Create the GitHub repository, push the authorized bootstrap commit, and set `master` as the default branch.
-2. Create an active branch ruleset with `gh api`, not a classic branch protection rule. Target `~DEFAULT_BRANCH` with no bypass actors, including administrators, and add `non_fast_forward`, `deletion`, and `pull_request` rules. Do not require approving reviews unless requested, and do not restrict branch updates in ways that block authorized PR merges. Read back its enforcement, conditions, bypass list, and rules; do not test it by pushing to `master`. If the repository's plan or permissions prevent enforcement, report that instead of claiming the ruleset is configured.
+2. Create an active branch ruleset with `gh api`, not a classic branch protection rule. Target `~DEFAULT_BRANCH` with no bypass actors, including administrators, and add `non_fast_forward` and `deletion` rules only. Do not add a `pull_request` rule, since the release workflow pushes straight to the default branch and the rule would have to be removed for it; ordinary development still goes through PRs by convention. Do not require approving reviews unless requested, and do not restrict branch updates in ways that block authorized PR merges or the release workflow. Read back its enforcement, conditions, bypass list, and rules; do not test it by pushing to `master`. If the repository's plan or permissions prevent enforcement, report that instead of claiming the ruleset is configured.
 3. Set `allow_squash_merge=false`, `allow_rebase_merge=true`, `allow_merge_commit=false`, and `delete_branch_on_merge=true`, and read them back.
 4. Enable private vulnerability reporting with `gh api -X PUT repos/<owner>/<repo>/private-vulnerability-reporting`, and check that `gh api repos/<owner>/<repo>/private-vulnerability-reporting --jq .enabled` is `true`.
 5. Push the scaffold branch and open the scaffold PR.
@@ -102,10 +102,10 @@ Trusted-publishing flows share this setup:
 
 - A manually dispatched `release.yml` on the default branch calls the tool's reusable workflow at the tag matching the installed version.
 - The `release` environment is limited to the default branch, with no required reviewers or deployment approval gates unless requested.
-- The workflow pushes release metadata and the next development version directly to `master`, not through PRs. When authorized to set up the flow, remove the ruleset's `pull_request` rule, keep the force-push and deletion rules with no bypass actors, and verify the effective rules.
-- AGENTS, CONTRIBUTING, and RELEASING say that removing the PR requirement permits direct pushes by all writers, not only the workflow, and that ordinary development still goes through PRs.
+- The workflow pushes release metadata and the next development version directly to `master`, not through PRs. The ruleset from step 3 has no `pull_request` rule, so setting up the flow needs no protection change: verify that the force-push and deletion rules remain with no bypass actors, and read back the effective rules.
+- AGENTS, CONTRIBUTING, and RELEASING say that the ruleset has no PR requirement, so all writers can push directly, not only the workflow, and that ordinary development still goes through PRs.
 
-Release setup authorization covers these protection changes only, not dispatch, publication, or tags, and never carries over from another repository.
+Authorization to set up the flow covers the environment and trusted-publisher setup only, not dispatch, publication, or tags, and never carries over from another repository.
 
 When implementing release tooling itself, test in isolation, covering hook ordering, failed remote pushes, delayed registry visibility and timeouts, and verification after the manifest advances.
 
