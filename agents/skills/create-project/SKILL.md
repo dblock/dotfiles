@@ -58,7 +58,8 @@ Validate the scaffold's setup, lint and test commands, and package construction,
 2. Create an active branch ruleset with `gh api`, not a classic branch protection rule. Target `~DEFAULT_BRANCH` with no bypass actors, including administrators, and add `non_fast_forward` and `deletion` rules only. Do not add a `pull_request` rule, since the release workflow pushes straight to the default branch and the rule would have to be removed for it; ordinary development still goes through PRs by convention. Do not require approving reviews unless requested, and do not restrict branch updates in ways that block authorized PR merges or the release workflow. Read back its enforcement, conditions, bypass list, and rules; do not test it by pushing to `master`. If the repository's plan or permissions prevent enforcement, report that instead of claiming the ruleset is configured.
 3. Set `allow_squash_merge=false`, `allow_rebase_merge=true`, `allow_merge_commit=false`, and `delete_branch_on_merge=true`, and read them back.
 4. Enable private vulnerability reporting with `gh api -X PUT repos/<owner>/<repo>/private-vulnerability-reporting`, and check that `gh api repos/<owner>/<repo>/private-vulnerability-reporting --jq .enabled` is `true`.
-5. Push the scaffold branch and open the scaffold PR.
+5. Watch the repository for the owner with `gh api -X PUT repos/<owner>/<repo>/subscription -F subscribed=true -F ignored=false`, and check that `gh repo view <owner>/<repo> --json viewerSubscription --jq .viewerSubscription` is `SUBSCRIBED`. GitHub does not auto-watch repositories created through the API or CLI, so without this the user gets no notifications for contributor PRs and issues.
+6. Push the scaffold branch and open the scaffold PR.
 
 Once `FUNDING.yml` is on the default branch, confirm that the repository page shows the Sponsor button; if it does not, ask the user to enable Sponsorships under the repository's Settings, General, Features.
 
