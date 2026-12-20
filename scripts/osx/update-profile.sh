@@ -117,10 +117,15 @@ git add -A README.md projects.json data assets
 # The commit message lists the changed star and contributor counts and the projects added, removed, and excluded.
 changes="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/update-profile-changes.py")" ||
   fail "update-profile-changes.py failed."
-if $claude; then
-  message="Update projects, stars, and contributors."
-else
-  message="Update stars and contributors."
+# The subject names the week's changes; the generic wording covers a change that has no counts or projects to name.
+message="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/update-profile-changes.py" --subject)" ||
+  fail "update-profile-changes.py --subject failed."
+if [[ -z "$message" ]]; then
+  if $claude; then
+    message="Update projects, stars, and contributors."
+  else
+    message="Update stars and contributors."
+  fi
 fi
 if [[ -n "$changes" ]]; then message+=$'\n\n'"$changes"; fi
 if $claude; then message+=$'\n\n'"Co-Authored-By: Claude <noreply@anthropic.com>"; fi

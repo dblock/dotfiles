@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Summarize what changed in the GitHub profile README, for the commit message of update-profile.sh.
 
-Usage: python3 -I update-profile-changes.py [OLD [NEW]]
+Usage: python3 -I update-profile-changes.py [--subject] [OLD [NEW]]
 
 Run it in the profile checkout. Compares README.md and projects.json in the Git revision OLD (default HEAD) with
 those in the revision NEW, or with the working tree when NEW is omitted. Prints the total of the listed stars and the
 contributions in the last year when they changed, each changed star and contributor count, and the projects added,
 removed, and excluded. Prints nothing when none of that changed.
+
+With --subject, prints instead a one-line commit subject, such as "Add frontrun-js and 5 more projects, exclude
+frontrun-lage-poc; stars at 49,270 (+10)." or "Update stars to 49,270 (+10).". It prints nothing when the README's
+projects, stars, and contributors did not change.
 """
 
 import json
@@ -74,11 +78,52 @@ def counts(title, index, old, new, total):
     return [header] + [line for _, line in sorted(rows)]
 
 
+def phrase(verb, items):
+    """Names up to two projects, or the first and a count of the others."""
+    items = [short(n) for n in items]
+    if len(items) <= 2:
+        return "%s %s" % (verb, " and ".join(items))
+    return "%s %s and %d more projects" % (verb, items[0], len(items) - 1)
+
+
+def subject(old, new, old_exclude, new_exclude):
+    """Returns a commit subject of at most 72 characters, or "" when no project, star, or contributor count changed."""
+    before, after = (sum(c[0] for _, c in repos.values() if c) for repos in (old, new))
+    stars = "stars at {:,} ({:+,})".format(after, after - before) if before != after else ""
+    parts = []
+    for verb, items in (
+        ("add", [new[k][0] for k in new if k not in old]),
+        ("remove", [old[k][0] for k in old if k not in new]),
+        ("exclude", [new_exclude[k] for k in new_exclude if k not in old_exclude]),
+    ):
+        if items:
+            parts.append(phrase(verb, items))
+    if parts:
+        text = ", ".join(parts)
+        text = text[0].upper() + text[1:]
+        with_stars = "%s; %s." % (text, stars) if stars else ""
+        return with_stars if with_stars and len(with_stars) <= 72 else text + "."
+    if stars:
+        return "Update %s." % stars.replace("stars at", "stars to")
+    if counts("Contributors", 1, old, new, total=False):
+        return "Update contributors."
+    return ""
+
+
 def main():
-    old_rev = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
-    new_rev = sys.argv[2] if len(sys.argv) > 2 else None
+    args = sys.argv[1:]
+    want_subject = "--subject" in args
+    args = [a for a in args if a != "--subject"]
+    old_rev = args[0] if args else "HEAD"
+    new_rev = args[1] if len(args) > 1 else None
     old, old_contributions, old_exclude = parse(old_rev)
     new, new_contributions, new_exclude = parse(new_rev)
+
+    if want_subject:
+        line = subject(old, new, old_exclude, new_exclude)
+        if line:
+            print(line)
+        return
 
     lines = counts("Stars", 0, old, new, total=True)
     if old_contributions is not None and new_contributions is not None and old_contributions != new_contributions:
