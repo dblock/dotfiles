@@ -60,6 +60,7 @@ ruleset
 ruleset's
 rumdl
 rumdl's
+SAML
 SMS
 Strava
 SVG

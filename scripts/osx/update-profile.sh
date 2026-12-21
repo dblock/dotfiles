@@ -50,6 +50,9 @@ fail() {
   exit 1
 }
 
+# Falls back to gh over HTTPS when SSH to GitHub fails; see bash/bin/github-ssh-fallback.
+source "$(dirname "${BASH_SOURCE[0]}")/../../bash/bin/github-ssh-fallback"
+
 # Version managers loaded by the login shell redefine cd.
 builtin cd "$repo" || fail "$repo does not exist."
 [[ "$(git branch --show-current)" == master ]] || fail "$repo is not on master."
@@ -81,7 +84,7 @@ if ! python3 -I scripts/profile.py --offline --check > /dev/null; then
 
 $summary
 
-Add each project that qualifies but is not listed to its group in README.md with a one-line description based on its repository, following the content rules, or add it to exclude in projects.json with a reason when those rules leave it out. Remove each listed project that no longer qualifies from README.md, or add it to include in projects.json with a reason. Rerun python3 -I scripts/profile.py --offline until its report is empty and python3 -I scripts/profile.py --offline --check passes. Change only README.md and projects.json, and do not commit or push. End with a short summary of the projects you added, excluded, or removed."
+Add each project that qualifies but is not listed to its group in README.md with a one-line description based on its repository, following the content rules, or add it to exclude in projects.json with a reason when those rules leave it out. Remove each listed project that no longer qualifies from README.md, or add it to include in projects.json with a reason. Rerun python3 -I scripts/profile.py --offline until its report is empty and python3 -I scripts/profile.py --offline --check passes. Change only README.md and projects.json, and do not commit or push. If GITHUB_SSH_FALLBACK is set, SSH to GitHub is unavailable and git already uses gh over HTTPS; keep using git and gh as usual and never ask about SSH or authentication. End with a short summary of the projects you added, excluded, or removed."
   log "Running Claude to update the project list, writing $report."
   status=0
   # Auto mode approves routine actions with a safety classifier, and denies, rather than prompts for, anything else.

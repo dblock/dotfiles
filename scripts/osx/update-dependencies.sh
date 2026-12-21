@@ -43,6 +43,9 @@ notify() {
   osascript -e "display notification \"$2\" with title \"$1\"" > /dev/null 2>&1 || true
 }
 
+# Falls back to gh over HTTPS when SSH to GitHub fails; see bash/bin/github-ssh-fallback.
+source "$(dirname "${BASH_SOURCE[0]}")/../../bash/bin/github-ssh-fallback"
+
 claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
 
 # Use the Claude subscription login, never an API key that happens to be in the environment.
@@ -59,7 +62,7 @@ if $dry_run; then
   prompt="/update-dependencies Dry run, unattended: nobody can answer questions. Do only Discover Projects and Locate Checkouts, change nothing in any checkout or on GitHub, and report the active, dormant, and inactive counts, the active projects with their checkout paths, and the missing checkouts."
 else
   report="$log_dir/$(date +%F).md"
-  prompt="/update-dependencies Unattended scheduled run: nobody can answer questions. Sweep active projects only; do not ask about dormant projects, missing checkouts, or authentication, and list them in the report instead. If doctl is not authenticated, continue without App Platform data. Run at most 4 subagents at a time and sweep at most 25 projects, most recently active first; list the rest as deferred in the report. Wait for every background subagent and CI watch to finish before writing the final report."
+  prompt="/update-dependencies Unattended scheduled run: nobody can answer questions. Sweep active projects only; do not ask about dormant projects, missing checkouts, or authentication, and list them in the report instead. If GITHUB_SSH_FALLBACK is set, SSH to GitHub is unavailable and git already uses gh over HTTPS; keep using git and gh as usual and never ask about SSH or authentication. If doctl is not authenticated, continue without App Platform data. Run at most 4 subagents at a time and sweep at most 25 projects, most recently active first; list the rest as deferred in the report. Wait for every background subagent and CI watch to finish before writing the final report."
 fi
 
 echo "$(date '+%F %T'): Starting sweep, writing $report."

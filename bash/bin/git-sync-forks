@@ -28,6 +28,9 @@ for arg in "$@"; do
   esac
 done
 
+# Falls back to gh over HTTPS when SSH to GitHub fails.
+source "$(dirname "${BASH_SOURCE[0]}")/github-ssh-fallback"
+
 user=""
 if $push; then
   command -v gh > /dev/null || { echo "gh is not installed, omit --push." >&2; exit 1; }
