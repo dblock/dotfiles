@@ -33,6 +33,48 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/Users/dblock/.claude/hooks/herdr-pane-title.sh'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/Users/dblock/.claude/hooks/herdr-pane-title.sh'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "CwdChanged": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/Users/dblock/.claude/hooks/herdr-pane-title.sh'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/Users/dblock/.claude/hooks/herdr-pane-title.sh'",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },
