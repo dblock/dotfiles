@@ -71,6 +71,7 @@ done
 
 # Project lists for the update-dependencies skill.
 link_agent_file "$DOTFILES_DIR/agents/skills/update-dependencies/projects.yml" "$HOME/.config/update-dependencies/projects.yml"
+link_agent_file "$DOTFILES_DIR/agents/skills/improve-ci/projects.yml" "$HOME/.config/improve-ci/projects.yml"
 
 if [[ "$(uname)" == "Darwin" ]]; then
   mkdir -p "$HOME/Library/LaunchAgents"
