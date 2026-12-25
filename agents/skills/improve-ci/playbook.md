@@ -124,7 +124,7 @@ opt-level = 3
 - [`project_cad #1259`](https://github.com/larissa-3d/project_cad/pull/1259): turning off debug info cut the build from 8m44s to 4m17s warm. The first cold run was slower.
 - [`tern #1349`](https://github.com/terndotdev/tern/pull/1349), Windows: `rust-lld` and no debug info cut client test builds from 216 s to 146 s, the mean of two builds.
 
-**Our results.** Measured (CI), with little gain. On [`Azure/double #888`](https://github.com/Azure/double/pull/888), `opt-level = 3` for one slow dependency took one test program from 54 s to 37 s, but another stayed the same, at 119 and 117 s. Local times had promised almost half.
+**Our results.** Measured (CI), with little gain. On [`Azure/double #888`](https://github.com/Azure/double/pull/888), `opt-level = 3` for one slow dependency took one test program from 54 s to 37 s, but another stayed the same, at 119 and 117 s. Local times had promised almost half. The pull request was closed.
 
 **Ecosystems.** Rust.
 
@@ -276,7 +276,7 @@ concurrency:
 - [`acebau-aio #422`](https://github.com/alekece/acebau-aio/pull/422): required checks went from 6m39s to 4m54s. It split web checks in two and used 4 browser workers.
 - [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) and the [parallel steps announcement](https://blog.github.com/changelog/2026-06-25-actions-steps-can-now-be-run-in-parallel/). No measured example that uses `parallel` itself was found.
 
-**Our results.** Measured (CI). On [`Azure/double #887`](https://github.com/Azure/double/pull/887), a Rust workspace, the factory tests moved to their own job. The main job went from 585 and 711 s to 261 and 270 s. The split is one package pattern and its exact complement, `--package 'factory-*'` and `--exclude 'factory-*'`, so a new crate always runs in one of the two. With #888, #889 and #890 as well, the longest job went from 585 and 711 s to 412 and 436 s, or 35% in the mean. [`#890`](https://github.com/Azure/double/pull/890) runs a single-threaded test program beside the other tests in the coverage job.
+**Our results.** Measured (CI). On [`Azure/double #887`](https://github.com/Azure/double/pull/887), a Rust workspace, the factory tests moved to their own job. The main job went from 585 and 711 s to 279, 287 and 303 s. The split is one package pattern and its exact complement, `--package 'factory-*'` and `--exclude 'factory-*'`, so a new crate always runs in one of the two. With #889 and #890 as well, the longest job went from 585 and 711 s to 445, 448 and 496 s, or 29% in the mean. [`#890`](https://github.com/Azure/double/pull/890) runs a single-threaded test program beside the other tests in the coverage job.
 
 **Ecosystems.** All.
 
