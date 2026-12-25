@@ -50,11 +50,11 @@ Rank the **improve** verdicts by minutes saved, times pull request runs in the l
 
 1. Prepare the checkout as Prepare Each Checkout in [update-dependencies](../update-dependencies/SKILL.md) describes, on a branch named `dblock/ci-<change>`. Use a worktree when the repository's instructions ask for one.
 2. Make one change per PR, and stack the PRs, with the one that saves the most at the bottom.
-3. When a change moves tests between jobs, compare the list of tests before and after, and show that every test still runs exactly as often as it should.
+3. When a change moves tests between jobs, compare the list of tests before and after, and show that every test still runs exactly as often as it should. Search tests and documentation for the names and the number of jobs and steps, and update them too.
 4. Run the repository's own checks and review checklist, then open the PR. Say what the PR waited on, the cause, the change, the expected time, and links to the runs it was measured from.
 5. Wait for CI in the background, and fix failures. If the change fills a cache, rerun the workflow once so that the second run reads it.
-6. Compare the wait with the runs from the judgement, using at least 2 runs of the changed head, since runner speed varies by 20% or more. Add a table of the times before and after to the description of the PR, with a link to each run.
-7. If the stack, or a PR that adds a dependency, misses its bar, make one more attempt. If it still misses, close the PRs that missed with the measured times, delete their branches, and record why.
+6. Compare the wait with the runs from the judgement, using at least 3 runs of the changed head, since runner speed varies by 20% or more. Get more runs with `gh run rerun`, and save the logs and artifacts you need first, since artifacts of an earlier attempt can't be downloaded. Measure each PR on hosted runners as well as the whole stack: compare the times of the step it changes. A local time is not proof. Add a table of the times before and after to the description of the PR, with a link to each run.
+7. If the stack, or a PR that adds a dependency, misses its bar, or a PR saves no more than runs normally differ by, make one more attempt. If it still misses, close the PRs that missed with the measured times, delete their branches, and record why.
 
 ## Record
 

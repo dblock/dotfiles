@@ -10,6 +10,7 @@ Instructions and skills shared by Claude Code and GitHub Copilot CLI. Each tool 
 | [claude/hooks](claude/hooks/README.md) | Claude Code hooks, one folder each, registered in the settings. | `~/.claude/hooks` |
 | [copilot/copilot.instructions.md](copilot/copilot.instructions.md) | Copilot CLI overrides, loaded after the shared instructions. | `~/.copilot/instructions/copilot.instructions.md` |
 | [skills](skills/README.md) | Shared skills. | `~/.claude/skills/<name>` and `~/.copilot/skills/<name>` |
+| [skills/improve-ci/projects.yml](skills/improve-ci/projects.yml) | Public include and exclude lists for improve-ci; private entries go in an untracked `projects.local.yml` next to the link. | `~/.config/improve-ci/projects.yml` |
 | [skills/update-dependencies/projects.yml](skills/update-dependencies/projects.yml) | Public include and exclude lists for update-dependencies; private entries go in an untracked `projects.local.yml` next to the link. | `~/.config/update-dependencies/projects.yml` |
 
 Keep `instructions.md` tool-neutral and put tool-specific behavior, such as co-author trailers, in the tool's overrides file. It is loaded into every session, so keep it to rules that apply to most work, and put procedures for a particular tool or task in a skill, which loads only when needed, leaving a one-line pointer to it in the instructions. The shared file is not named `AGENTS.md`, because Copilot CLI loads `AGENTS.md` files under the working directory as repository instructions and would load it twice while working in this repository.

@@ -15,13 +15,14 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.update-profile](LaunchAgents/com.dblock.update-profile.plist) | Sundays at 4:30, running [update-profile.sh](update-profile.sh) to refresh the [GitHub profile README](https://github.com/dblock/dblock) in `~/source/dblock/master` and push it; see [Update Profile](#update-profile). | `~/Library/Logs/update-profile.log` |
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every Saturday at 3:00, running [update-dependencies.sh](update-dependencies.sh); see [Update Dependencies](#update-dependencies). | `~/Library/Logs/update-dependencies.log` |
+| [com.dblock.improve-ci](LaunchAgents/com.dblock.improve-ci.plist) | Every Sunday at 5:30, running [improve-ci.sh](improve-ci.sh); see [Improve CI](#improve-ci). | `~/Library/Logs/improve-ci.log` |
 | [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
 
 The Claude jobs share [sweep-lib.sh](sweep-lib.sh), which has the lock, the alert and notification, the unattended Claude run, and the result counts.
 
 ### SSH Fallback
 
-The jobs that fetch, pull or push (`update-profile.sh`, `update-dependencies.sh`, [git-sync-forks](../../bash/bin/git-sync-forks) and [git-delete-merged](../../bash/bin/git-delete-merged)) source [github-ssh-fallback](../../bash/bin/github-ssh-fallback) first. It checks `ssh -T git@github.com`, and when that fails, as it does while the 1Password SSH agent is locked, and `gh` is logged in, it sets per-process git settings that rewrite `git@github.com:` remotes to HTTPS with `gh auth git-credential`. No git config file changes. It also sets `GITHUB_SSH_FALLBACK=1`, and the prompts of the unattended Claude runs tell Claude that git already uses `gh` over HTTPS when it is set, so it doesn't ask about SSH. The fallback needs a valid `gh` login, so an expired SAML authorization still fails. Test it with `bash bash/bin/github-ssh-fallback.test.sh`.
+The jobs that fetch, pull or push (`update-profile.sh`, `update-dependencies.sh`, `improve-ci.sh`, [git-sync-forks](../../bash/bin/git-sync-forks) and [git-delete-merged](../../bash/bin/git-delete-merged)) source [github-ssh-fallback](../../bash/bin/github-ssh-fallback) first. It checks `ssh -T git@github.com`, and when that fails, as it does while the 1Password SSH agent is locked, and `gh` is logged in, it sets per-process git settings that rewrite `git@github.com:` remotes to HTTPS with `gh auth git-credential`. No git config file changes. It also sets `GITHUB_SSH_FALLBACK=1`, and the prompts of the unattended Claude runs tell Claude that git already uses `gh` over HTTPS when it is set, so it doesn't ask about SSH. The fallback needs a valid `gh` login, so an expired SAML authorization still fails. Test it with `bash bash/bin/github-ssh-fallback.test.sh`.
 
 ## Spotlight
 
@@ -36,6 +37,10 @@ The jobs that fetch, pull or push (`update-profile.sh`, `update-dependencies.sh`
 [update-dependencies.sh](update-dependencies.sh) runs the [update-dependencies](../../agents/skills/update-dependencies/SKILL.md) skill unattended with Claude Code in auto permission mode every Saturday, and writes each report to `~/Library/Logs/update-dependencies/<date>.md`, with the raw JSON output, including cost, next to it. Test it with `scripts/osx/update-dependencies.sh --dry-run`, which discovers projects, lists the ones a sweep would take, and changes nothing. Test the script itself, without running Claude, with `bash scripts/osx/update-dependencies.test.sh`.
 
 Each run takes up to 25 active projects, starting with those that have waited longest. The sweep appends each project's result to `~/Library/Logs/update-dependencies/history.tsv` as `updated`, `current`, `failed` or `blocked`. Blocked projects, and those with a missing or dirty checkout, keep their place in line. A run in which no project ends up `updated` or `current` counts as failed and shows an alert, even when Claude exits normally. Delete the history to start the rotation over.
+
+## Improve CI
+
+[improve-ci.sh](improve-ci.sh) runs the [improve-ci](../../agents/skills/improve-ci/SKILL.md) skill unattended with Claude Code in auto permission mode every Sunday, and writes each report to `~/Library/Logs/improve-ci/<date>.md`, with the raw JSON output, including cost, next to it. Each run judges up to 20 projects and opens PRs for up to 10 of them. It never merges. Results go to `~/Library/Logs/improve-ci/history.tsv`, and a run that completes no project shows an alert. Test it with `scripts/osx/improve-ci.sh --dry-run`, which lists the projects a sweep would judge and changes nothing. Test the script itself, without running Claude, with `bash scripts/osx/improve-ci.test.sh`.
 
 It uses the Claude Code login from the Keychain. If a scheduled run cannot authenticate, create a long-lived token with `claude setup-token` and provide it as `CLAUDE_CODE_OAUTH_TOKEN` outside this repository.
 
