@@ -18,26 +18,11 @@ for arg in "$@"; do
   esac
 done
 
+# Shared functions: alert, notify, lock_sweep, run_claude, and count_results.
+source "$(dirname "${BASH_SOURCE[0]}")/sweep-lib.sh"
+
 log_dir="$HOME/Library/Logs/newrelic-sweep"
-mkdir -p "$log_dir"
-# Allow one sweep at a time; a lock left by a process that is no longer running is stale.
-lock="$log_dir/.lock"
-if [[ -f "$lock" ]] && kill -0 "$(cat "$lock")" 2>/dev/null; then
-  echo "$(date '+%F %T'): Another sweep is running as process $(cat "$lock")." >&2
-  exit 1
-fi
-echo $$ > "$lock"
-trap 'rm -f "$lock"' EXIT
-
-notify() {
-  osascript -e "display notification \"$2\" with title \"$1\"" > /dev/null 2>&1 || true
-}
-
-claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
-
-# Use the Claude subscription login, never an API key that happens to be in the environment.
-unset ANTHROPIC_API_KEY
-export CLAUDE_CODE_DISABLE_1M_CONTEXT=1
+lock_sweep "$log_dir"
 
 if $dry_run; then
   report="$log_dir/$(date +%F)-dry-run.md"
@@ -48,15 +33,8 @@ else
 fi
 
 echo "$(date '+%F %T'): Starting sweep, writing $report."
-# Version managers loaded by the login shell, such as gvm, redefine cd.
-builtin cd "$HOME/source"
-status=0
-json="${report%.md}.json"
-# Auto mode approves routine read-only actions and denies, rather than prompts for, anything else.
-caffeinate -i "$claude_bin" -p "$prompt" --model sonnet --max-budget-usd 10 --permission-mode auto --permission-prompts none --output-format json \
-  > "$json" || status=$?
-jq -r '.result // empty' "$json" > "$report" 2>/dev/null || true
-cost="$(jq -r '.total_cost_usd // empty' "$json" 2>/dev/null || true)"
+run_claude "$prompt" "$report" 10
+# shellcheck disable=SC2154 # run_claude sets status.
 echo "$(date '+%F %T'): Sweep finished with status $status${cost:+, cost \$$cost}."
 
 if (( status == 0 )); then

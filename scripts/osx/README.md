@@ -17,6 +17,8 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every Saturday at 3:00, running [update-dependencies.sh](update-dependencies.sh); see [Update Dependencies](#update-dependencies). | `~/Library/Logs/update-dependencies.log` |
 | [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
 
+The Claude jobs share [sweep-lib.sh](sweep-lib.sh), which has the lock, the alert and notification, the unattended Claude run, and the result counts.
+
 ### SSH Fallback
 
 The jobs that fetch, pull or push (`update-profile.sh`, `update-dependencies.sh`, [git-sync-forks](../../bash/bin/git-sync-forks) and [git-delete-merged](../../bash/bin/git-delete-merged)) source [github-ssh-fallback](../../bash/bin/github-ssh-fallback) first. It checks `ssh -T git@github.com`, and when that fails, as it does while the 1Password SSH agent is locked, and `gh` is logged in, it sets per-process git settings that rewrite `git@github.com:` remotes to HTTPS with `gh auth git-credential`. No git config file changes. It also sets `GITHUB_SSH_FALLBACK=1`, and the prompts of the unattended Claude runs tell Claude that git already uses `gh` over HTTPS when it is set, so it doesn't ask about SSH. The fallback needs a valid `gh` login, so an expired SAML authorization still fails. Test it with `bash bash/bin/github-ssh-fallback.test.sh`.

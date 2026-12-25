@@ -28,20 +28,8 @@ mkdir -p "$log_dir"
 
 log() { echo "$(date '+%F %T'): $*"; }
 
-# Shows an alert that stays until dismissed, with a button to open a file, unless running in a terminal, which shows
-# the error already. It gives up after 12 hours, so a scheduled job never waits for its next run.
-alert() {
-  local title="$1" message="$2" file="$3"
-  [[ -t 2 ]] && return 0
-  osascript -e 'on run argv' \
-    -e 'set answer to display alert (item 1 of argv) message (item 2 of argv) as critical buttons {"Dismiss", "Open"} default button "Open" giving up after 43200' \
-    -e 'if button returned of answer is "Open" then do shell script "open " & quoted form of (item 3 of argv)' \
-    -e 'end run' "$title" "$message" "$file" > /dev/null 2>&1 || true
-}
-
-notify() {
-  osascript -e "display notification \"$2\" with title \"$1\"" > /dev/null 2>&1 || true
-}
+# Shared functions: alert and notify.
+source "$(dirname "${BASH_SOURCE[0]}")/sweep-lib.sh"
 
 # Logs an error, alerts with a button to open file $2, or the log, and exits.
 fail() {
