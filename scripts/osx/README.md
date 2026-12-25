@@ -14,7 +14,7 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.git-sync-forks](LaunchAgents/com.dblock.git-sync-forks.plist) | Sundays at 4:00, running [git-sync-forks](../../bash/bin/git-sync-forks) to fast-forward the default branch of every checkout under `~/source` to its upstream, or origin, skipping branches with commits of their own and dirty worktrees; it pushes to forks only when run with `--push`, which the schedule leaves out because pushes run the forks' CI. | `~/Library/Logs/git-sync-forks.log` |
 | [com.dblock.update-profile](LaunchAgents/com.dblock.update-profile.plist) | Sundays at 4:30, running [update-profile.sh](update-profile.sh) to refresh the [GitHub profile README](https://github.com/dblock/dblock) in `~/source/dblock/master` and push it; see [Update Profile](#update-profile). | `~/Library/Logs/update-profile.log` |
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
-| [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every other Saturday at 3:00. | `~/Library/Logs/update-dependencies.log` |
+| [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every Saturday at 3:00, running [update-dependencies.sh](update-dependencies.sh); see [Update Dependencies](#update-dependencies). | `~/Library/Logs/update-dependencies.log` |
 | [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
 
 ### SSH Fallback
@@ -31,7 +31,9 @@ The jobs that fetch, pull or push (`update-profile.sh`, `update-dependencies.sh`
 
 ## Update Dependencies
 
-[update-dependencies.sh](update-dependencies.sh) runs the [update-dependencies](../../agents/skills/update-dependencies/SKILL.md) skill unattended with Claude Code in auto permission mode every Saturday, and writes each report to `~/Library/Logs/update-dependencies/<date>.md`, with the raw JSON output, including cost, next to it. Test it with `scripts/osx/update-dependencies.sh --dry-run`, which discovers projects and changes nothing.
+[update-dependencies.sh](update-dependencies.sh) runs the [update-dependencies](../../agents/skills/update-dependencies/SKILL.md) skill unattended with Claude Code in auto permission mode every Saturday, and writes each report to `~/Library/Logs/update-dependencies/<date>.md`, with the raw JSON output, including cost, next to it. Test it with `scripts/osx/update-dependencies.sh --dry-run`, which discovers projects, lists the ones a sweep would take, and changes nothing. Test the script itself, without running Claude, with `bash scripts/osx/update-dependencies.test.sh`.
+
+Each run takes up to 25 active projects, starting with those that have waited longest. The sweep appends each project's result to `~/Library/Logs/update-dependencies/history.tsv` as `updated`, `current`, `failed` or `blocked`. Blocked projects, and those with a missing or dirty checkout, keep their place in line. A run in which no project ends up `updated` or `current` counts as failed and shows an alert, even when Claude exits normally. Delete the history to start the rotation over.
 
 It uses the Claude Code login from the Keychain. If a scheduled run cannot authenticate, create a long-lived token with `claude setup-token` and provide it as `CLAUDE_CODE_OAUTH_TOKEN` outside this repository.
 
