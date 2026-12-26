@@ -9,7 +9,6 @@
 review:
   - ruby-grape/grape
   - ruby-grape/grape-entity
-  - ruby-grape/grape-swagger
   - hashie/hashie
 
   # Releases as Code.
