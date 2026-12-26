@@ -28,3 +28,46 @@ review:
   - dblock/frontrun-rb
 
   - dblock/bored-ci
+
+  # Other projects with outside contributors.
+  - Waffle/waffle
+  - acm19/aws-request-signing-apache-interceptor
+  - collectiveidea/delayed_job_mongoid
+  - danger/danger-pr-comment
+  - dblock/code.dblock.org
+  - dblock/dylint-spellcheck
+  - dblock/strava-ruby-client
+  - dotnetinstaller/dotnetinstaller
+  - jenkinsci/ansicolor-plugin
+  - kslazarev/numbers_and_words
+  - mongoid/mongoid-geospatial
+  - ruby-grape/grape-swagger-rails
+  - slack-ruby/slack-api-ref
+  - slack-ruby/slack-ruby-client
+
+  # New projects.
+  - dblock/actions-tunnel
+  - dblock/ado-request-review
+  - dblock/agent-baby-names
+  - dblock/agent-marketplace
+  - dblock/already-tested
+  - dblock/already-tested-js
+  - dblock/dblock
+  - dblock/eslint-plugin-markdown-links-unlinked
+  - dblock/eslint-plugin-markdown-preferences-paragraph
+  - dblock/eslint-plugin-portable-paths
+  - dblock/eslint-plugin-prose-spellcheck
+  - dblock/fue-rs
+  - dblock/jekyll-ruby-link-checker
+  - dblock/js-link-checker
+  - dblock/markdownlint-rule-single-line-paragraphs
+  - dblock/markdownlint-rule-spellcheck
+  - dblock/oxlint-plugin-spellcheck
+  - dblock/parallel_tests-ci
+  - dblock/posebook
+  - dblock/prettier-plugin-spellcheck
+  - dblock/rubocop-github-actions
+  - dblock/rubocop-prose
+  - dblock/rubocop-spellcheck
+  - dblock/svet
+  - dblock/testlanes
