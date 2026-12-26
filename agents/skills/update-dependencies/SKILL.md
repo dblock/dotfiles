@@ -85,9 +85,14 @@ Applications, such as App Platform projects, run exactly what their lockfiles pi
 
 Keep development and test dependencies current, including major versions, since they do not ship to production: linters, formatters, test frameworks and helpers, and development-only build tools. The guides name each ecosystem's development groups. Treat a dependency that is also a runtime dependency as a runtime dependency.
 
-1. For each with a new major, raise its constraint to the new major in the file's existing style and update it together with its plugins, so they stay compatible.
-2. After a linter update, run the linter, fix new offenses with safe autocorrection and small manual fixes, and resolve renamed or removed rules in its configuration.
-3. If a major update needs more than small, clear fixes to pass tests and lint, revert it (and its plugins) to the newest compatible minor and suggest the major with the failure, rather than retrying it in a stacked PR.
+1. Before each major update, read what changed: the release notes, the changelog, and the upgrading or migration guide, for every major between the current version and the new one, not only the newest. For a `0.x` version, that is every minor in between.
+2. For each with a new major, raise its constraint to the new major in the file's existing style and update it together with its plugins, so they stay compatible.
+3. Apply what those notes ask of the project in the same PR: renamed flags, configuration keys and rules, new permissions, changed defaults such as a time limit, and versions that must move together. Search the project for each name that the notes say was renamed or removed.
+4. Update every place that declares the tool to the same version. A tool that also ships a reusable workflow, an action, a plugin, or a container image is declared more than once, such as in `package.json` and in a `uses:` tag of a workflow. Search the project for its name to find them all, and move a `0.x` or major tag of its workflow with the package even though GitHub Actions majors otherwise wait for a stacked PR.
+5. After a linter update, run the linter, fix new offenses with safe autocorrection and small manual fixes, and resolve renamed or removed rules in its configuration.
+6. Tests and lint do not run every tool. Release, packaging and deploy tools run only in their own workflows, so passing checks say nothing about them. After a major update of one, exercise it without publishing anything, with its dry run, preflight or check command. When the dry run exists only as a workflow that runs from the default branch, say in the PR that it must be dispatched before the next release. When the tool cannot be exercised at all, revert the update and suggest the major with what its notes say to change.
+7. If a major update needs more than small, clear fixes to pass tests and lint, revert it (and its plugins) to the newest compatible minor and suggest the major with the failure, rather than retrying it in a stacked PR.
+8. In the PR, list each major update with a link to the notes that were read and the changes they led to, or say that they asked for none.
 
 ### Runtimes
 
@@ -98,7 +103,7 @@ Before changing a deployed runtime, confirm the version is supported where the p
 ### GitHub Actions and Other Manifests
 
 - Update GitHub Actions pinned to exact versions (`@v1.2.3`) to the newest release within the same major. For SHA-pinned actions, update both the SHA and its version comment, resolving the SHA from the release tag. Leave floating major tags (`@v2`) and `@latest` as they are; suggest replacing `@latest` with a pinned version.
-- Treat new action majors as major upgrades.
+- Treat new action majors as major upgrades, except an action or reusable workflow that belongs to a development tool in the manifest, which moves with that tool as described under Development and Test Dependencies.
 - Apply the same rule to Docker base images and service versions in CI (for example MongoDB): update minor and patch versions, and treat majors as major upgrades.
 
 ## Validate
