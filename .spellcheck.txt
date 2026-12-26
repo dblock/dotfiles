@@ -82,6 +82,7 @@ tokio
 toml
 unpushed
 unsend
+Valkey
 Vitest
 Vitest's
 wiremock

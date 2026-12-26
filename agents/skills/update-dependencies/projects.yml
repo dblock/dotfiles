@@ -44,3 +44,8 @@ merge:
   - ruby-grape/ruby-grape.github.io
   - ruby-grape/grape-on-rack
   - codegram/hyperclient
+  - dblock/create-a-github-issue
+  - dblock/swift-package-release
+  - dblock/npm-package-release
+  - dblock/nuget-package-release
+  - dblock/ado-request-review

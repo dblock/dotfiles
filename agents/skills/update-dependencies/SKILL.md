@@ -18,7 +18,7 @@ By default, sweep every active project. If the user names one project, as `owner
 Discover projects every time rather than keeping a list of them, since they include private repositories. Never write private repository names into files, issues, or other external services; the final terminal report is the only place to list them. Public examples include `dblock/slack-strava`, `dblock/discord-strava`, and `dblock/posebook`.
 
 1. Read the project lists: `~/.config/update-dependencies/projects.yml`, linked from [projects.yml](projects.yml) by the dotfiles setup script, and `~/.config/update-dependencies/projects.local.yml` if it exists. Both have `include`, `exclude`, and `merge` lists of `owner/repo` or `owner/*` entries. `projects.yml` is public, so add only public repositories and owners to it; private ones go in `projects.local.yml`, which is never committed. `merge` lists the projects that opt in to merging their base PR when its checks are green, as described under Merge on Green; the lists in both files are combined, it applies to a project only if the sweep covers it, and `exclude` wins over it.
-2. List writable repositories with one call, `gh api --paginate 'user/repos?affiliation=owner,organization_member,collaborator&per_page=100' --jq '.[] | select(.permissions.push) | [.full_name, .archived, .fork, .default_branch, .pushed_at] | @tsv'`. This covers your own repositories, organization repositories, and other users' repositories where you are a collaborator. Drop archived repositories, forks, and anything matching `exclude`.
+2. List writable repositories with one call, `gh api --paginate 'user/repos?affiliation=owner,organization_member,collaborator&per_page=100' --jq '.[] | select(.permissions.push) | select(.name | test("-ghsa(-[0-9a-z]{4}){3}$"; "i") | not) | [.full_name, .archived, .fork, .default_branch, .pushed_at] | @tsv'`. This covers your own repositories, organization repositories, and other users' repositories where you are a collaborator. Drop archived repositories, forks, and anything matching `exclude`. The name filter drops the temporary private forks of security advisories, `<repo>-ghsa-xxxx-xxxx-xxxx`, which GitHub does not mark as forks. They hold unpublished fixes and run no CI, so never check out, push to, or open a PR in one, even when it is included or named.
 3. Add every `include` entry, even a fork, expanding `owner/*` with `gh repo list <owner> --no-archived`. `exclude` wins over `include`. Skip included repositories that are archived or not writable, and report them.
 4. Add App Platform projects. Run `doctl auth list` and confirm a current context; if `doctl` is missing or unauthenticated, ask the user to authenticate (`! doctl auth init`), and if they decline, continue without App Platform data and say so. Never request tokens in chat. Run `doctl apps list -o json`. For each app, read `spec.services`, `spec.workers`, `spec.jobs`, `spec.static_sites`, and `spec.functions`, and collect each component's `github` source with its `repo` and `branch`, along with the app `id` and component names for checking deployments. Deduplicate by repository; one app often has several components from the same repository, and one repository may back several apps.
 5. Classify the remaining repositories by activity, using the newest default-branch commit not made by a bot. A repository whose `pushed_at` is older than 12 months is inactive without further calls. For the others, the push time is not enough, since bot branches update it: run `gh api 'repos/<owner>/<repo>/commits?per_page=30'`, several repositories per shell call, skipping commits whose `author.type` is `Bot` or whose author login ends in `[bot]`, and paging further only until the 12-month cutoff.
@@ -42,7 +42,7 @@ Projects are independent, so do the per-project work in parallel on background t
 4. Subagents must not ask the user questions. When blocked, a subagent leaves its checkout in a safe state and returns the question in its report. Each one returns its part of the report: updates applied and held back, PR URLs with CI results, superseded bot PRs, abandoned attempts, suggestions, and skips.
 5. Do not poll. Wait for completion notifications, and meanwhile only do work that does not touch the projects' checkouts. Each subagent waits for its own PRs' CI and fixes failures before it finishes.
 6. Projects may share local services, such as a local MongoDB, where most use their own database names. If two projects' test configurations use the same database name (for example in `config/mongoid.yml`), run those two projects' tests one after the other instead of at the same time.
-7. When every subagent has finished, ask any blocked questions together, then write the report.
+7. When every subagent has finished, stop the services they started, as described under Start Services, ask any blocked questions together, then write the report.
 
 ## Prepare Each Checkout
 
@@ -104,9 +104,20 @@ Before changing a deployed runtime, confirm the version is supported where the p
 ## Validate
 
 1. Read the project's AGENTS, CONTRIBUTING, and build files (Rakefile, `package.json` scripts, Makefile, and so on) for its test, lint, and build commands; the guides give each ecosystem's defaults.
-2. Make sure required services are running, such as a local MongoDB for projects using Mongoid. If a service cannot be started, report the tests as not run rather than skipping them silently.
+2. Make sure required services are running, such as a local MongoDB for projects using Mongoid. Start a missing one as described under Start Services. If a service cannot be started, report the tests as not run rather than skipping them silently.
 3. Run the tests, lint, and build once after all updates, fixing lint offenses as described under Development and Test Dependencies, and rerun.
 4. If an update breaks tests and the fix is not small and clear, revert that one dependency to its previous version, rerun the affected checks, and report it as held back with the failure.
+
+### Start Services
+
+Use a service that is already running as it is, and never stop or reconfigure it. When you start one yourself, keep its files out of the checkout and its port off the network.
+
+1. Create a data directory with `mktemp -d` and pass its full path to the server. Servers such as Valkey otherwise write their data to the directory they start in.
+2. Listen on localhost only, and turn off saving to disk when the server allows it.
+   - Valkey or Redis: `valkey-server --port 6379 --bind 127.0.0.1 ::1 --dir <data directory> --save '' --appendonly no --daemonize yes`.
+   - MongoDB: `mongod --port 27017 --bind_ip localhost --dbpath <data directory> --logpath <data directory>/mongod.log`, run in the background.
+3. Record its process ID, port, and data directory. A subagent leaves the service running, since other projects may be using it, and returns these in its report.
+4. Stop only the services this run started, once nothing needs them: after every subagent has finished, or after the last tests of a single named project. Confirm that the process ID still belongs to that server, stop it, delete its data directory, and check that the port is free. Report any service left running.
 
 ## Commit and Open a PR
 
@@ -114,7 +125,11 @@ Commit and open a PR only for projects whose tests and lint pass locally, or who
 
 Add no changelog entry unless the project requires one for every PR, through its AGENTS or CONTRIBUTING, or a Danger or changelog check that fails without one. When the check honors a skip label for dependency updates, such as `skip-changelog`, apply the label instead; otherwise add an entry following the shared changelog instructions and the project's format.
 
-1. Commit everything as one commit, such as `Update dependencies`.
+1. Stage the changes and commit them as one commit, such as `Update dependencies`.
+   - Run `git status --porcelain` after the last test, lint, and build run, and account for every file it lists.
+   - Stage the intended files by name with `git add <file> ...`. Never use `git add -A`, `git add .`, or `git commit -a`, which also pick up files that tests and services leave behind.
+   - The checkout was clean at the start, so an unexpected file came from this run. Find out what wrote it, and delete it or restore it when it is only a leftover. If you cannot tell, leave it uncommitted and report it.
+   - Check `git show --stat HEAD` before pushing. It must list only manifests, lockfiles, and the files that the updates needed changed.
 2. Push with `git push -u origin <branch>` and open a PR against the base branch with `gh pr create --base <branch>`, passing `--repo <owner>/<repo>` for forks, since `gh` otherwise targets the parent repository. In the description, list the updates applied (current → new), held-back updates with reasons, and the actual local validation. Add `Supersedes #<number>` for each open bot PR it supersedes, as described below.
 3. Wait for CI in the background (`gh pr checks <number> --watch`) while starting the major-upgrade stack, and fix failures on the PR's head. Do not merge, unless the project is opted in, as described under Merge on Green.
 
@@ -128,9 +143,10 @@ Only a project that matches the `merge` list is merged, and only its base PR. St
 
 1. Wait for the checks of the PR's current head with `gh pr checks <number> --watch` in the background, and confirm they belong to the pushed head (`gh pr view <number> --json headRefOid`), since a watch can return results for an earlier head after a push.
 2. Merge only when at least one check ran and every check on that head concluded `SUCCESS`, `SKIPPED`, or `NEUTRAL`. A failed, cancelled, pending, or missing check means do not merge: fix failures on the PR's head as above, and if they persist, leave the PR open and report it.
-3. Merge with `gh pr merge <number> --rebase --match-head-commit <head sha>`, with no `--admin` and no `--delete-branch`. If branch protection or a required review blocks the merge, leave the PR open and report the block; never bypass it.
-4. If major-upgrade PRs are stacked on the merged PR, rebase the lowest one onto the updated base branch without the merged commit (`git rebase --onto origin/<base> <old PR head> <branch>`), change its base to that branch with `gh pr edit <number> --base <base>`, push with `--force-with-lease`, and re-link the remaining stack with `gh stack link`, as the shared instructions describe for partial merges.
-5. For an App Platform project, merging ships to production, so verify the deployment as described under Verify Deployments right away.
+3. Check the files with `gh pr diff <number> --name-only`. Merge only when each one is a manifest, a lockfile, or a change that the description explains. Otherwise remove the stray file from the commit, push, and start again from step 1.
+4. Merge with `gh pr merge <number> --rebase --match-head-commit <head sha>`, with no `--admin` and no `--delete-branch`. If branch protection or a required review blocks the merge, leave the PR open and report the block; never bypass it.
+5. If major-upgrade PRs are stacked on the merged PR, rebase the lowest one onto the updated base branch without the merged commit (`git rebase --onto origin/<base> <old PR head> <branch>`), change its base to that branch with `gh pr edit <number> --base <base>`, push with `--force-with-lease`, and re-link the remaining stack with `gh stack link`, as the shared instructions describe for partial merges.
+6. For an App Platform project, merging ships to production, so verify the deployment as described under Verify Deployments right away.
 
 ## Stack Major Upgrades
 
@@ -138,7 +154,7 @@ After the base PR is open, evaluate every remaining major upgrade: runtime depen
 
 ### Evaluate
 
-For each candidate, read the upstream changelog or upgrade guide, search the project for affected APIs and configuration, note deprecation warnings in the test output, and check compatibility: the dependency's runtime requirements (such as `required_ruby_version` or `engines.node`), constraints from other dependencies that block resolution, and for a runtime, support where the project deploys. An upgrade is not too hard when it:
+For each candidate, read the upstream changelog or upgrade guide, search the project for affected APIs and configuration, note deprecation warnings in the test output, and check compatibility: the dependency's runtime requirements (such as `required_ruby_version` or `engines.node`), constraints from other dependencies that block resolution, and for a runtime, support where the project deploys. The new version must support every runtime version that the project supports or tests in CI, not only the one installed locally. This includes development and test dependencies. Compare its runtime requirement with the project's lowest supported version and the lowest one in the CI matrix before creating a branch, and suggest the upgrade instead when it needs a newer one. An upgrade is not too hard when it:
 
 - Resolves without forcing unrelated major upgrades.
 - Needs changes in only a few call sites or configuration entries.
@@ -154,7 +170,7 @@ Follow the shared stacked-PR instructions. Order upgrades from easiest to hardes
 1. Branch each layer from the one below, resolving existing branches first as described under Existing Branches: `git switch -c dblock/upgrade-<name>-<major>` from the base PR branch or the previous layer, for example `dblock/upgrade-faraday-3` or `dblock/upgrade-ruby-4.1`.
 2. Raise the constraint or version declaration, update it with the ecosystem's tools, fix the code, and run the full tests and lint.
 3. If the fixes grow beyond the evaluation or tests fail without a clear fix, abandon the layer: switch back to the layer below, delete the unpushed branch, and move the upgrade to the suggestions with what was found. Continue with the next candidate.
-4. Commit the layer as one commit, push it, and open a PR with `gh pr create --base <branch below>`. Describe only this layer: the upgrade (current → new), the upstream changelog link, the code changes and why, the actual local validation, `Supersedes #<number>` for each open bot PR it supersedes, and which PR it builds on.
+4. Commit the layer as one commit, staging and checking its files as described under Commit and Open a PR, push it, and open a PR with `gh pr create --base <branch below>`. Describe only this layer: the upgrade (current → new), the upstream changelog link, the code changes and why, the actual local validation, `Supersedes #<number>` for each open bot PR it supersedes, and which PR it builds on.
 5. Register the stack natively with `gh stack link --base <base branch> <base PR> <layer PRs...>`, and verify each PR with `gh api repos/<owner>/<repo>/pulls/<number> --jq .stack`.
 6. Wait for CI on each layer in the background and fix failures on that layer. If a fix changes a lower layer, rebase the layers above onto it and push each with `--force-with-lease=refs/heads/<branch>:<recorded-sha>`.
 
