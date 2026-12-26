@@ -38,16 +38,16 @@ Projects are independent, so do the per-project work in parallel on background t
 
 1. In the main session, finish everything that needs the user before fanning out: discovery, the dormant-project question, locating checkouts, and questions about missing checkouts or ambiguous names.
 2. Install shared toolchains once, before fanning out, so parallel tasks do not race, as each ecosystem guide describes; for example, missing Ruby patches and their Bundler versions with `rvm`, Node.js majors with `nvm`, and Rust with `rustup`.
-3. Start one background subagent per project, all in the same turn, as one batch, with your agent tool's background mode. Give each one the repository, checkout path, deployed or default branch, the ecosystems it uses, and the paths to this skill and the matching guides, and tell it to follow everything from Prepare Each Checkout through Stack Major Upgrades for that project only.
-4. Subagents must not ask the user questions. When blocked, a subagent leaves its checkout in a safe state and returns the question in its report. Each one returns its part of the report: updates applied and held back, PR URLs with CI results, superseded bot PRs, abandoned attempts, suggestions, and skips.
+3. Start one background subagent per project, all in the same turn, as one batch, with your agent tool's background mode. Give each one the repository, checkout path, deployed or default branch, the ecosystems it uses, and the paths to this skill and the matching guides, and tell it to follow everything from Prepare Each Checkout through Return the Checkout for that project only.
+4. Subagents must not ask the user questions. When blocked, a subagent returns its checkout, as described under Return the Checkout, and puts the question in its report. Each one returns its part of the report: updates applied and held back, PR URLs with CI results, superseded bot PRs, abandoned attempts, suggestions, and skips.
 5. Do not poll. Wait for completion notifications, and meanwhile only do work that does not touch the projects' checkouts. Each subagent waits for its own PRs' CI and fixes failures before it finishes.
 6. Projects may share local services, such as a local MongoDB, where most use their own database names. If two projects' test configurations use the same database name (for example in `config/mongoid.yml`), run those two projects' tests one after the other instead of at the same time.
-7. When every subagent has finished, stop the services they started, as described under Start Services, ask any blocked questions together, then write the report.
+7. When every subagent has finished, stop the services they started, as described under Start Services, return any checkout that a subagent left behind, as described under Return the Checkout, ask any blocked questions together, then write the report.
 
 ## Prepare Each Checkout
 
-1. Record the current branch so the user can return to it.
-2. Run `git status --porcelain`. If the checkout has uncommitted or untracked changes, skip it and report why; never stash, reset, or discard work.
+1. Note the current branch for the report.
+2. Run `git status --porcelain`. If the checkout has uncommitted or untracked changes, skip it and report why; never stash, reset, or discard work. Otherwise run `checkout.sh start <path> <base branch>`, with the base branch from step 6, before changing anything. [checkout.sh](checkout.sh) is next to this file. It records that the checkout was clean, so that only this sweep's own leftovers are cleaned up at the end. If it fails, skip the checkout.
 3. Run `git fetch --prune origin`.
 4. Run `gh pr list --state open --json number,title,author,headRefName,files` and note open dependency-bot PRs (authors `app/dependabot` and `app/renovate`) and the updates each proposes.
 5. Resolve branches left by earlier sweeps, as described under Existing Branches.
@@ -121,7 +121,7 @@ Use a service that is already running as it is, and never stop or reconfigure it
 
 ## Commit and Open a PR
 
-Commit and open a PR only for projects whose tests and lint pass locally, or whose checks could not run for a reported reason the user has accepted. Leave failing projects uncommitted on the topic branch and report them. If a project has no minor, patch, or development and test updates, delete its empty topic branch and start the major-upgrade stack from the base branch instead; if it has no feasible major upgrades either, switch back to the previous branch.
+Commit and open a PR only for projects whose tests and lint pass locally, or whose checks could not run for a reported reason the user has accepted. Do not commit failing projects; Return the Checkout saves their changes as a patch, so report them with its path. If a project has no minor, patch, or development and test updates, delete its empty topic branch and start the major-upgrade stack from the base branch instead; if it has no feasible major upgrades either, return the checkout.
 
 Add no changelog entry unless the project requires one for every PR, through its AGENTS or CONTRIBUTING, or a Danger or changelog check that fails without one. When the check honors a skip label for dependency updates, such as `skip-changelog`, apply the label instead; otherwise add an entry following the shared changelog instructions and the project's format.
 
@@ -176,6 +176,16 @@ Follow the shared stacked-PR instructions. Order upgrades from easiest to hardes
 
 Finally, update the base PR description with links to the stacked PRs and the remaining suggestions. For each suggestion, give current and latest versions, the upstream changelog or upgrade guide link, and why it was judged too hard. Group upgrades shared by several projects (for example a common dependency or runtime version) so they can be planned once.
 
+## Return the Checkout
+
+A later sweep skips a checkout with uncommitted changes, so leftovers would keep the project from ever being updated again. Do this last for every checkout that was started, whether its project succeeded, failed, or was blocked, and only after its CI has finished and its fixes are pushed.
+
+1. Run `checkout.sh finish <path>`. It saves uncommitted and untracked changes as a patch in `~/Library/Logs/update-dependencies/leftovers/<date>/`, discards them, and switches to the base branch. It keeps local branches, commits, and stashes.
+2. Put the patch path in the report, with the reason the work was not finished. `git -C <path> apply <patch>` brings the changes back.
+3. If it fails, it has left the checkout alone or says what remains. Report its message; never clean up by hand with `git reset`, `git clean`, or `git stash`.
+
+Never run it on a checkout that this sweep did not start, and never remove or edit its records. A scheduled run also finishes any remaining checkouts after the sweep ends, even when the sweep stopped partway.
+
 ## Verify Deployments
 
 Only App Platform projects deploy: every app deploys on push to its deployed branch, so merging a sweep PR ships it to production. Verify deployments of merged sweep PRs, when the sweep merged a PR itself under Merge on Green, when the user says they merged them or asks to verify deployments (run only this section then) and when Existing Branches finds an earlier sweep's merged PR in an App Platform project.
@@ -198,4 +208,5 @@ When all background tasks have finished, end with a single report in the termina
 - PRs merged under Merge on Green, and opted-in PRs left open with the failed, missing, or blocked check.
 - Deployment status for merged sweep PRs in App Platform projects: deployed, in progress, or failed with the cause and any fix PR.
 - Skipped projects and why: dirty checkout, diverged base branch, no updates, or missing checkout.
-- Projects left uncommitted because checks failed, with `git -C <path> diff` to examine them.
+- Unfinished work, because checks failed or the project was blocked, with the path of each patch.
+- Checkouts that could not be returned to their base branch, with the reason.
