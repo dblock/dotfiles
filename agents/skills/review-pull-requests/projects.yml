@@ -1,0 +1,30 @@
+# Project list for the review-pull-requests skill, linked as ~/.config/review-pull-requests/projects.yml by
+# scripts/setup.sh.
+#
+# Only the projects listed here are swept, each as `owner/repo`, without wildcards. Listing one lets the sweep allow CI
+# for first-time contributors, comment on pull requests, and approve them. This file is public: list only public
+# repositories here, and put private ones in ~/.config/review-pull-requests/projects.local.yml, which uses the same key
+# and is not in any repository.
+
+review:
+  - ruby-grape/grape
+  - ruby-grape/grape-entity
+  - ruby-grape/grape-swagger
+  - hashie/hashie
+
+  # Releases as Code.
+  - dblock/releases-as-code
+  - dblock/npm-package-release
+  - dblock/nuget-package-release
+  - dblock/ruby-gem-release
+  - dblock/rust-crate-release
+  - dblock/swift-package-release
+
+  # Frontrun.
+  - dblock/frontrun-dotnet
+  - dblock/frontrun-java
+  - dblock/frontrun-js
+  - dblock/frontrun-lage-poc
+  - dblock/frontrun-rb
+
+  - dblock/bored-ci

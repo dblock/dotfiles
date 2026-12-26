@@ -14,6 +14,7 @@ Contentstack
 Cov
 CPUs
 Dangerfile
+Dangerfiles
 dblock
 dev
 Dockerfiles
@@ -27,6 +28,7 @@ fue
 Gemnasium
 gemspec
 gemspec's
+gemspecs
 geospatial
 github
 Gmail
@@ -64,6 +66,7 @@ NRQL
 posebook
 PR's
 Rakefile
+Rakefiles
 rb
 README's
 reqwest

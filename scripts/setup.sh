@@ -69,9 +69,10 @@ for skill_dir in "$DOTFILES_DIR"/agents/skills/*; do
   link_agent_file "$skill_dir" "$HOME/.claude/skills/$(basename "$skill_dir")"
 done
 
-# Project lists for the update-dependencies skill.
+# Project lists for the skills that sweep projects.
 link_agent_file "$DOTFILES_DIR/agents/skills/update-dependencies/projects.yml" "$HOME/.config/update-dependencies/projects.yml"
 link_agent_file "$DOTFILES_DIR/agents/skills/improve-ci/projects.yml" "$HOME/.config/improve-ci/projects.yml"
+link_agent_file "$DOTFILES_DIR/agents/skills/review-pull-requests/projects.yml" "$HOME/.config/review-pull-requests/projects.yml"
 
 if [[ "$(uname)" == "Darwin" ]]; then
   mkdir -p "$HOME/Library/LaunchAgents"

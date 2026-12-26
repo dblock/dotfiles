@@ -3,15 +3,16 @@
 # shellcheck disable=SC2034 # The scripts that source this read the globals status and cost.
 
 # Shows an alert that stays until dismissed, with a button to open a file, unless running in a terminal, which shows
-# the error already. It gives up after 12 hours, so a scheduled job never waits for its next run.
-# Usage: alert <title> <message> <file>
+# the error already. It gives up after 12 hours, or the given number of seconds, so a scheduled job never waits for its
+# next run.
+# Usage: alert <title> <message> <file> [seconds]
 alert() {
-  local title="$1" message="$2" file="$3"
+  local title="$1" message="$2" file="$3" seconds="${4:-43200}"
   [[ -t 2 ]] && return 0
   osascript -e 'on run argv' \
-    -e 'set answer to display alert (item 1 of argv) message (item 2 of argv) as critical buttons {"Dismiss", "Open"} default button "Open" giving up after 43200' \
+    -e 'set answer to display alert (item 1 of argv) message (item 2 of argv) as critical buttons {"Dismiss", "Open"} default button "Open" giving up after ((item 4 of argv) as integer)' \
     -e 'if button returned of answer is "Open" then do shell script "open " & quoted form of (item 3 of argv)' \
-    -e 'end run' "$title" "$message" "$file" > /dev/null 2>&1 || true
+    -e 'end run' "$title" "$message" "$file" "$seconds" > /dev/null 2>&1 || true
 }
 
 # Usage: notify <title> <message>

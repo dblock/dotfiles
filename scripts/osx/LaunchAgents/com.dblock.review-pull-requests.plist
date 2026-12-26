@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.dblock.review-pull-requests</string>
+  <!-- Remove the dry-run option to let it comment, allow CI and approve. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-l</string>
+    <string>/Users/dblock/source/dotfiles/scripts/osx/review-pull-requests.sh</string>
+    <string>--dry-run</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Hour</key>
+      <integer>5</integer>
+      <key>Minute</key>
+      <integer>15</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>18</integer>
+      <key>Minute</key>
+      <integer>15</integer>
+    </dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/Users/dblock/Library/Logs/review-pull-requests.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/dblock/Library/Logs/review-pull-requests.error.log</string>
+</dict>
+</plist>

@@ -16,6 +16,7 @@ Setup scripts for macOS, run after [setup.sh](../setup.sh).
 | [com.dblock.mongodb-backup](LaunchAgents/com.dblock.mongodb-backup.plist) | Daily at 5:00, running [mongodb-backup](../../bash/bin/mongodb-backup) to back up MongoDB clusters to Dropbox, keeping 30 daily and all monthly snapshots. | `~/Library/Logs/mongodb-backup.log` |
 | [com.dblock.update-dependencies](LaunchAgents/com.dblock.update-dependencies.plist) | Every Saturday at 3:00, running [update-dependencies.sh](update-dependencies.sh); see [Update Dependencies](#update-dependencies). | `~/Library/Logs/update-dependencies.log` |
 | [com.dblock.improve-ci](LaunchAgents/com.dblock.improve-ci.plist) | Every Sunday at 5:30, running [improve-ci.sh](improve-ci.sh); see [Improve CI](#improve-ci). | `~/Library/Logs/improve-ci.log` |
+| [com.dblock.review-pull-requests](LaunchAgents/com.dblock.review-pull-requests.plist) | Daily at 5:15 and 18:15, running [review-pull-requests.sh](review-pull-requests.sh); see [Review Pull Requests](#review-pull-requests). | `~/Library/Logs/review-pull-requests.log` |
 | [com.dblock.newrelic-sweep](LaunchAgents/com.dblock.newrelic-sweep.plist) | Every Saturday at 2:07, before update-dependencies, running [newrelic-sweep.sh](newrelic-sweep.sh). | `~/Library/Logs/newrelic-sweep.log` |
 
 The Claude jobs share [sweep-lib.sh](sweep-lib.sh), which has the lock, the alert and notification, the unattended Claude run, and the result counts.
@@ -45,6 +46,12 @@ The sweep skips checkouts with uncommitted changes. It records each clean checko
 [improve-ci.sh](improve-ci.sh) runs the [improve-ci](../../agents/skills/improve-ci/SKILL.md) skill unattended with Claude Code in auto permission mode every Sunday, and writes each report to `~/Library/Logs/improve-ci/<date>.md`, with the raw JSON output, including cost, next to it. Each run judges up to 20 projects and opens PRs for up to 10 of them. It never merges. Results go to `~/Library/Logs/improve-ci/history.tsv`, and a run that completes no project shows an alert. Test it with `scripts/osx/improve-ci.sh --dry-run`, which lists the projects a sweep would judge and changes nothing. Test the script itself, without running Claude, with `bash scripts/osx/improve-ci.test.sh`.
 
 It uses the Claude Code login from the Keychain. If a scheduled run cannot authenticate, create a long-lived token with `claude setup-token` and provide it as `CLAUDE_CODE_OAUTH_TOKEN` outside this repository.
+
+## Review Pull Requests
+
+[review-pull-requests.sh](review-pull-requests.sh) runs the [review-pull-requests](../../agents/skills/review-pull-requests/SKILL.md) skill twice a day, and writes each report to `~/Library/Logs/review-pull-requests/<date>-<time>.md`. It reviews other people's pull requests in the projects listed in [projects.yml](../../agents/skills/review-pull-requests/projects.yml), allows CI for first-time contributors, comments, and approves. It never merges. It posts a notification only when something changed, and shows an alert when something failed.
+
+The LaunchAgent passes `--dry-run`, so for now it reviews without changing anything on GitHub. To turn it on, remove that option from the [LaunchAgent](LaunchAgents/com.dblock.review-pull-requests.plist) and rerun [schedule.sh](schedule.sh). Test one pull request with `scripts/osx/review-pull-requests.sh --dry-run --pr owner/repo#7`. Test the scripts, without running Claude, with `bash scripts/osx/review-pull-requests.test.sh` and `python3 -I agents/skills/review-pull-requests/review.test.py`.
 
 ## Update Profile
 
