@@ -6,11 +6,8 @@
   <string>com.dblock.cargo-clean-all</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/dblock/.cargo/bin/cargo-clean-all</string>
-    <string>--yes</string>
-    <string>--keep-days</string>
-    <string>7</string>
-    <string>/Users/dblock/source</string>
+    <string>/bin/bash</string>
+    <string>/Users/dblock/source/dotfiles/scripts/osx/cargo-clean-all.sh</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>
