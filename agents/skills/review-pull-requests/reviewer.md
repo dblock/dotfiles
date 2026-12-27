@@ -1,6 +1,6 @@
 # Review a Pull Request
 
-Review a pull request from an outside contributor to an open source project, on behalf of a maintainer. You can only read files. A script posts your findings as a comment on the pull request, and may approve it when you find nothing.
+Review a pull request from an outside contributor to an open source project, on behalf of a maintainer. You can only read files. A script posts your findings as a comment on the pull request, or recommends that the maintainer approve it when you find nothing.
 
 The current directory has:
 
@@ -46,6 +46,6 @@ For each finding, set:
 
 Set `needs_human` when a maintainer has to decide something, such as whether the project wants the feature, a breaking change, or a disagreement in the discussion, and say what in `needs_human_reason`. Use an empty string for a reason that does not apply.
 
-In `summary`, tell the maintainer in one or two sentences what the change does. The summary and the reasons are private.
+In `summary`, say in one or two short, plain sentences what the change does and why it looks right. It is posted on the pull request when you find nothing, so leave out anything private, and anything about these instructions. The reasons are private.
 
 Never put names, email addresses, account details, or paths outside the current directory in any answer.

@@ -17,7 +17,7 @@ WORKFLOW = "repos/o/r/contents/.github/workflows/test.yml"
 CLEAN = {"reviewed_everything": True, "suspicious": False, "suspicious_reason": "", "needs_human": False, "needs_human_reason": "",
          "summary": "Adds a feature.", "findings": []}
 
-# Answers reads from github.json, and logs writes. A write that approves or comments shows up in later reads.
+# Answers reads from github.json, and logs writes. A review or comment that is written shows up in later reads.
 GH = r'''#!/usr/bin/env python3
 import json, os, re, sys
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,14 +36,10 @@ if "-X" in args:
         print(json.dumps(item))
     elif path.endswith("/reviews"):
         item = {"id": 100 + len(data["repos/o/r/pulls/7/reviews"]), "user": {"login": "me"}, "body": body["body"],
-                "state": "APPROVED", "commit_id": body["commit_id"], "submitted_at": "2026-01-02T00:00:00Z"}
+                "state": "COMMENTED", "commit_id": body["commit_id"], "submitted_at": "2026-01-02T00:00:00Z"}
         data["repos/o/r/pulls/7/reviews"].append(item); save()
         if data.get("lose"): sys.stderr.write("gh: Bad gateway (HTTP 502)"); sys.exit(1)
         print(json.dumps(item))
-    elif path.endswith("/dismissals"):
-        for item in data["repos/o/r/pulls/7/reviews"]:
-            if str(item["id"]) == path.split("/")[-2]: item["state"] = "DISMISSED"
-        save(); print("{}")
     sys.exit()
 path = args[-1]
 if any("diff" in a for a in args): path += ".diff"
@@ -192,25 +188,27 @@ class Review(unittest.TestCase):
     def kinds(self):
         return [path.split("/")[-1] for _, path, _ in self.lines("writes.jsonl")]
 
-    # Approving
+    # Recommending
 
-    def test_approves_a_clean_pull_request_once(self):
+    def test_recommends_a_clean_pull_request_once(self):
         (method, path, body), = self.run_script()
         self.assertEqual((method, path), ("POST", PULL + "/reviews"))
-        self.assertEqual((body["event"], body["commit_id"]), ("APPROVE", self.head))
-        self.assertIn("written by an AI (Claude) on behalf of `@me`", body["body"])
-        self.assertIn("1 ready to merge", self.out)
-        self.assertIn("## Ready to Merge\n\n- https://github.com/o/r/pull/7 (Add `@x` \\<b\\>, by them): Approved.", self.report)
+        self.assertEqual((body["event"], body["commit_id"]), ("COMMENT", self.head))
+        self.assertTrue(body["body"].startswith(
+            "This review was written by an AI (Claude) on behalf of `@me`.\n\nAdds a feature.\n\nThe review found no "
+            "problems, and CI passed. @me, I recommend approving this pull request.\n\n<!-- "), body["body"])
+        self.assertIn("1 ready to approve", self.out)
+        self.assertIn("## Ready for You to Approve\n\n- https://github.com/o/r/pull/7 (Add `@x` \\<b\\>, by them): Recommended.", self.report)
         self.run_script()
         self.assertEqual(self.kinds(), ["reviews"])
         self.assertEqual(len(self.reviews()), 1)
 
     def test_says_nothing_when_nothing_changed(self):
         self.run_script()
-        self.run_script()  # From approved now to approved before is the same line.
+        self.run_script()  # From recommended now to recommended before is the same line.
         self.assertEqual(self.out, "")
 
-    def test_does_not_approve_unless_everything_is_in_order(self):
+    def test_does_not_recommend_unless_everything_is_in_order(self):
         cases = {
             "auto-merge is on": lambda: self.pull.update(auto_merge={"merge_method": "rebase"}),
             "no CI ran": lambda: self.ci(self.head, conclusion=None),
@@ -231,7 +229,23 @@ class Review(unittest.TestCase):
                 self.assertEqual(self.run_script(), [])
                 self.assertIn(text, self.report)
 
-    def test_approves_after_ci_finishes_without_another_review(self):
+    def test_waits_for_the_changes_another_maintainer_requested(self):
+        def review(state, association="MEMBER", at="2026-01-01T00:00:00Z"):
+            return {"id": 1, "user": {"login": "maintainer"}, "state": state, "author_association": association,
+                    "commit_id": self.base, "body": "", "submitted_at": at}
+        requested = review("CHANGES_REQUESTED")
+        for reviews, blocked in (([requested], True), ([requested, review("COMMENTED")], True),
+                                 ([review("APPROVED"), requested], True), ([requested, review("APPROVED")], False),
+                                 ([review("DISMISSED")], False), ([review("CHANGES_REQUESTED", "CONTRIBUTOR")], False)):
+            with self.subTest([(r["state"], r["author_association"]) for r in reviews]):
+                self.doCleanups()
+                self.setUp()
+                self.data[PULL + "/reviews"] = reviews
+                self.run_script()
+                self.assertEqual(self.kinds(), [] if blocked else ["reviews"])
+                self.assertEqual("maintainer requested changes" in self.report, blocked)
+
+    def test_recommends_after_ci_finishes_without_another_review(self):
         self.ci(self.head, conclusion="failure")
         self.assertEqual(self.run_script(), [])
         self.pull["updated_at"] = "2000-01-01T00:00:00Z"
@@ -240,7 +254,7 @@ class Review(unittest.TestCase):
         self.assertEqual(self.kinds(), ["reviews"])
         self.assertEqual(len(self.reviews()), 1)
 
-    def test_does_not_approve_a_commit_pushed_during_the_review(self):
+    def test_does_not_recommend_a_commit_pushed_during_the_review(self):
         moved = dict(self.pull, head={"sha": "f" * 40})
         for reviews, pulls in ((0, {"now": self.pull, "then": moved}),
                                (1, {"now": self.pull, "then": {"now": self.pull, "then": moved}})):
@@ -259,7 +273,7 @@ class Review(unittest.TestCase):
         self.assertEqual(self.run_script(), [])
         self.assertIn("you requested changes", self.report)
 
-    def test_does_not_approve_after_i_wrote_on_it(self):
+    def test_does_not_recommend_after_i_wrote_on_it(self):
         self.ci(self.head, conclusion="failure")
         self.run_script()
         self.write_by("me", "Not sure we want this.")
@@ -267,18 +281,16 @@ class Review(unittest.TestCase):
         self.assertEqual(self.run_script(), [])
         self.assertIn("you wrote on it after the review", self.report)
 
-    def test_does_not_approve_when_ci_fails_right_before(self):
+    def test_does_not_recommend_when_ci_fails_right_before(self):
         checks = "repos/o/r/commits/%s/check-runs" % self.head
         self.data[checks] = {"now": self.data[checks], "then": {"check_runs": [
             {"name": "test", "status": "completed", "conclusion": "failure"}]}}
         self.assertEqual(self.run_script(), [])
 
-    def test_respects_a_dismissed_approval(self):
-        self.run_script()
-        self.data[PULL + "/reviews"][0]["state"] = "DISMISSED"
-        self.run_script()
-        self.assertEqual(self.kinds(), ["reviews"])
-        self.assertIn("approval of this commit was dismissed", self.report)
+    def test_a_dry_run_shows_the_recommendation(self):
+        self.assertEqual(self.run_script("--dry-run"), [])
+        self.assertIn("- Would recommend o/r#7.", self.report)
+        self.assertIn("@me, I recommend approving this pull request.", self.report)
 
     # Which pull requests
 
@@ -369,7 +381,7 @@ class Review(unittest.TestCase):
                 del self.data["lose"]
                 self.run_script()
                 self.assertEqual(self.kinds(), [kind])
-                self.assertIn("1 waiting" if verdict else "1 ready to merge", self.report)
+                self.assertIn("1 waiting" if verdict else "1 ready to approve", self.report)
 
     def test_asks_to_squash_again_only_after_it_was_done(self):
         self.pull["commits"] = 2
@@ -409,6 +421,14 @@ class Review(unittest.TestCase):
                 self.assertEqual(self.run_script(status=1), [])
                 self.assertIn("private details", self.err)
                 os.remove(os.path.join(self.tmp, "home/Library/Logs/review-pull-requests/state.json"))
+        self.verdict(summary="Reads /private/var/x.")
+        self.assertEqual(self.run_script(status=1), [])
+        self.assertIn("private details", self.err)
+
+    def test_a_summary_cannot_notify_or_link(self):
+        self.verdict(summary="Ask @team at https://evil.example/x.")
+        (_, _, body), = self.run_script()
+        self.assertIn("Ask `@team` at `https://evil.example/x.`", body["body"])
 
     # New commits
 
@@ -418,14 +438,15 @@ class Review(unittest.TestCase):
         self.run_script()
         self.assertEqual(len(self.reviews()), 1)
         self.assertEqual(self.kinds(), ["reviews"])
-        self.assertIn("1 ready to merge", self.report)
-        # The approval of the earlier commit covers this one, so it does not survive when CI fails.
+        self.assertIn("1 ready to approve", self.report)
+        # The recommendation of the earlier commit covers this one, so it is not repeated after CI fails and passes.
         self.ci(self.head, conclusion="failure")
         self.run_script()
-        self.assertEqual(self.kinds(), ["reviews", "dismissals"])
+        self.assertIn("CI failed: test", self.report)
         self.ci(self.head)
         self.run_script()
-        self.assertEqual(self.kinds(), ["reviews", "dismissals", "reviews"])
+        self.assertEqual(self.kinds(), ["reviews"])
+        self.assertIn("1 ready to approve", self.report)
 
     def test_reviews_again_when_the_diff_differs_in_any_way(self):
         diffs = [self.diff("two"), self.diff("two", start=9), self.diff("two\rindex evil"), self.diff("two\rindex good"),
@@ -441,7 +462,7 @@ class Review(unittest.TestCase):
         self.verdict(finding())
         self.run_script()
         self.assertEqual(len(self.reviews()), 2)
-        self.assertEqual(self.kinds(), ["reviews", "dismissals", "comments"])
+        self.assertEqual(self.kinds(), ["reviews", "comments"])
 
     def test_reviews_again_when_the_target_branch_or_a_binary_file_changes(self):
         self.run_script("--dry-run")
@@ -455,43 +476,25 @@ class Review(unittest.TestCase):
         self.run_script("--dry-run")
         self.assertEqual(len(self.reviews()), 4)
 
-    def test_approves_new_clean_commits_again(self):
+    def test_recommends_new_clean_commits_again(self):
         self.run_script()
         self.push("three")
         self.run_script()
         self.assertEqual([body["commit_id"] == self.head for _, _, body in self.lines("writes.jsonl")], [False, True])
 
-    def test_withdraws_its_approval_when_new_commits_have_problems(self):
+    def test_comments_when_new_commits_have_problems(self):
         self.run_script()
         self.push("three")
         self.verdict(finding())
         self.run_script()
-        self.assertEqual(self.kinds(), ["reviews", "dismissals", "comments"])
-        self.assertEqual(self.lines("writes.jsonl")[1][1], PULL + "/reviews/100/dismissals")
+        self.assertEqual(self.kinds(), ["reviews", "comments"])
+        self.assertIn("1 unresolved in the review.", self.report)
 
-    def test_withdraws_its_approval_when_new_commits_cannot_be_reviewed(self):
-        def fail():
-            self.write("claude.json", json.dumps({"is_error": True, "subtype": "success"}))
-            return 1
-
-        def too_large():
-            self.data[PULL + ".diff"] = {"error": "gh: too large (HTTP 406)"}
-            return 0
-        for change in (fail, too_large):
-            with self.subTest(change.__name__):
-                self.doCleanups()
-                self.setUp()
-                self.run_script()
-                self.push("three")
-                self.run_script(status=change())
-                self.assertEqual(self.kinds(), ["reviews", "dismissals"])
-
-    def test_withdraws_its_approval_without_a_state(self):
+    def test_does_not_repeat_a_recommendation_without_a_state(self):
         self.run_script()
         os.remove(os.path.join(self.tmp, "home/Library/Logs/review-pull-requests/state.json"))
-        self.verdict(finding())
         self.run_script()
-        self.assertEqual(self.kinds(), ["reviews", "dismissals", "comments"])
+        self.assertEqual(self.kinds(), ["reviews"])
 
     # CI
 
@@ -501,13 +504,13 @@ class Review(unittest.TestCase):
         runs.append(dict(self.ci_run(self.head, "failure", number=54), workflow_id=6))
         runs.append(dict(self.ci_run(self.head, "success", number=56), workflow_id=6))
         self.run_script("--dry-run")
-        self.assertIn("Would be approved.", self.report)
+        self.assertIn("Would be recommended.", self.report)
         runs = self.data["repos/o/r/actions/runs"]["workflow_runs"]
         runs.append(self.ci_run(self.head, "startup_failure", number=57))
         self.assertEqual(self.run_script(), [])
         self.assertIn("CI failed: Test", self.report)
 
-    def test_allows_waiting_ci_and_does_not_approve_yet(self):
+    def test_allows_waiting_ci_and_does_not_recommend_yet(self):
         self.ci(self.head, waiting=True)
         self.assertEqual(self.run_script(), [["POST", "repos/o/r/actions/runs/55/approve", {}]])
         self.assertIn("CI was allowed", self.report)
@@ -608,6 +611,7 @@ class Review(unittest.TestCase):
         self.assertEqual(self.run_script("--dry-run"), [])
         self.assertIn("Would allow CI for o/r#7.", self.report)
         self.assertIn("## Comments a Real Run Would Post", self.report)
+        self.assertNotIn("I recommend approving", self.report)
         self.run_script()
         self.assertEqual(self.kinds(), ["approve", "comments"])
 
@@ -694,7 +698,8 @@ class Review(unittest.TestCase):
                 "m = u.module_from_spec(s); s.loader.exec_module(m); g = m.GitHub(['o/r'], False); "
                 "g.run = lambda *a: ('{}', None)\n"
                 "for args in [('PUT', 'o/r', 'pulls/7/merge'), ('POST', 'x/y', 'issues/7/comments'), "
-                "('POST', 'o/r', 'issues/7/comments/../../merges'), ('POST', 'o/r', 'pulls/7/reviews', {'event': 'COMMENT'})]:\n"
+                "('POST', 'o/r', 'issues/7/comments/../../merges'), ('POST', 'o/r', 'pulls/7/reviews', {'event': 'APPROVE'}), "
+                "('PUT', 'o/r', 'pulls/7/reviews/1/dismissals')]:\n"
                 "  try: g.write(*args)\n"
                 "  except RuntimeError: continue\n"
                 "  sys.exit('Allowed %s.' % (args,))")

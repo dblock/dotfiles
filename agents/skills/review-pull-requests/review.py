@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reviews other people's pull requests in the projects listed in projects.yml, and never merges.
+"""Reviews other people's pull requests in the projects listed in projects.yml, and never approves or merges.
 
 Claude reads the code in a folder of its own, with no shell, network or GitHub access, and returns a verdict. This
-script does the rest: it allows CI to run, posts one comment, approves, or withdraws its own approval.
+script does the rest: it allows CI to run, posts one comment, or recommends that I approve.
 
 Usage: python3 -I review.py [--dry-run] [--since YYYY-MM-DD] [--pr owner/repo#N] [--report FILE]
   --dry-run  Review, but change nothing on GitHub, and report what would be done. Keeps a separate state.
@@ -53,12 +53,11 @@ HOSTED = re.compile(r"ubuntu-(latest|slim|\d\d\.04(-arm)?)|windows-(latest|\d{4}
 # Paths on this Mac and tokens, which must never be posted.
 PRIVATE = re.compile(r"/private/var/|/var/folders/|\bgh[pousr]_\w{20}|\bgithub_pat_\w|\bsk-ant-", re.I)
 
-# The only changes this script can make on GitHub. Merging is not one of them.
+# The only changes this script can make on GitHub. Approving a pull request and merging are not among them.
 WRITES = (
     ("POST", r"repos/{repo}/actions/runs/\d+/approve"),
     ("POST", r"repos/{repo}/issues/\d+/comments"),
     ("POST", r"repos/{repo}/pulls/\d+/reviews"),
-    ("PUT", r"repos/{repo}/pulls/\d+/reviews/\d+/dismissals"),
 )
 
 SCHEMA = {
@@ -215,8 +214,8 @@ class GitHub:
         allowed = any(method == m and re.fullmatch(p.format(repo=re.escape(repo)), path) for m, p in WRITES)
         if self.dry_run or repo not in self.repos or not allowed:
             raise RuntimeError("Refusing to %s %s." % (method, path))
-        if path.endswith("/reviews") and (body or {}).get("event") != "APPROVE":
-            raise RuntimeError("Refusing to post a review that is not an approval.")
+        if path.endswith("/reviews") and (body or {}).get("event") != "COMMENT":
+            raise RuntimeError("Refusing to post a review that is not a comment.")
         # Not retried, since a request that seemed to fail may have gone through.
         out, error = self.run(["-X", method, path, "--input", "-"], json.dumps(body or {}).encode())
         if error is not None:
@@ -366,8 +365,15 @@ class Discussion:
                 if author(r) == self.me and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
         return mine[-1] if mine else None
 
+    def blockers(self):
+        """The other maintainers whose latest review requests changes."""
+        latest = {author(r): r["state"] for r in self.reviews
+                  if author(r) != self.me and r.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR")
+                  and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")}
+        return sorted(who for who, state in latest.items() if state == "CHANGES_REQUESTED")
+
     def script_reviews(self):
-        """The approvals that this script gave, also when they were dismissed since."""
+        """The reviews in which this script recommended to approve."""
         return [r for r in self.reviews if author(r) == self.me and MARK in (r["body"] or "")]
 
     def by_hand(self):
@@ -552,6 +558,13 @@ def write_comment(repo, sha, me, base, findings, squash, rebase):
     return "\n\n".join(parts)
 
 
+def write_recommendation(me, base, sha, summary):
+    parts = ["This review was written by an AI (Claude) on behalf of `@%s`." % me, summary,
+             "The review found no problems, and CI passed. @%s, I recommend approving this pull request." % me,
+             marker(base, sha) + " -->"]
+    return "\n\n".join(part for part in parts if part)
+
+
 def private_words():
     """Things that must never be posted, besides PRIVATE: my email address, and my and this script's folders."""
     temporary = os.path.join(tempfile.gettempdir(), "review-")
@@ -672,31 +685,21 @@ class Sweep:
         sha, base = pull["head"]["sha"], pull["base"]["ref"]
         discussion = Discussion(self.github, repo, number, self.me)
         mine = discussion.my_review()
-        by_hand = mine and MARK not in (mine["body"] or "")
-        if by_hand and mine["state"] == "APPROVED" and mine["commit_id"] == sha:
+        if mine and mine["state"] == "APPROVED" and mine["commit_id"] == sha:
             return "waiting", "You approved this commit."
 
         self.adopt(discussion, entry)
         if (entry.get("sha"), entry.get("base")) != (sha, base):
-            try:
-                deferred = self.review(repo, pull, discussion, entry)
-            except Failure:
-                self.withdraw(repo, pull, entry, discussion)
-                raise
+            deferred = self.review(repo, pull, discussion, entry)
             if deferred:
-                self.withdraw(repo, pull, entry, discussion)
                 return deferred
             self.adopt(discussion, entry)
         verdict, suspected = entry["verdict"], entry.get("suspected")
         if suspected and not verdict["suspicious"] and discussion.by_hand() > suspected["by_hand"]:
             del entry["suspected"]
             suspected = None
-        clean = not (suspected or verdict["needs_human"] or verdict["findings"])
 
         ci, detail = ci_state(self.github, repo, sha)
-        if not clean or ci == "failed":
-            discussion = self.withdraw(repo, pull, entry, discussion)
-
         if suspected:
             return "you", "**%s, so CI was not allowed and nothing was posted.** %s" % (
                 "Suspicious" if verdict["suspicious"] else "An earlier commit was suspicious, and you have not written on "
@@ -731,18 +734,18 @@ class Sweep:
             return "you", "The review is clean, but no CI ran."
         if pull["mergeable"] is None:
             return "waiting", "The review is clean; GitHub has not said yet whether it has conflicts."
-        if by_hand and mine["state"] == "CHANGES_REQUESTED":
+        if mine and mine["state"] == "CHANGES_REQUESTED":
             return "you", "It looks ready, but you requested changes."
-        covering = [r for r in discussion.script_reviews() if r["id"] == entry.get("covers")]
-        if covering and covering[0]["state"] == "APPROVED":
-            return "ready", "Approved. " + plain(verdict["summary"])
+        blockers = discussion.blockers()
+        if blockers:
+            return "waiting", "The review is clean, but %s requested changes." % plain(" and ".join(blockers))
+        if entry.get("covers"):
+            return "ready", "Recommended. " + plain(verdict["summary"])
         if pull.get("auto_merge"):
             return "you", "It looks ready, but auto-merge is on, so approving could merge it."
-        if covering and covering[0]["id"] not in entry.get("withdrawn", []):
-            return "you", "It looks ready, but the approval of this commit was dismissed."
         if discussion.by_hand() > entry["by_hand"]:
             return "you", "It looks ready, but you wrote on it after the review."
-        return self.approve(repo, pull, discussion, entry)
+        return self.recommend(repo, pull, discussion, entry)
 
     def adopt(self, discussion, entry):
         """Picks up what an earlier run wrote for the commit in the state, in case it failed before it saved that."""
@@ -863,9 +866,7 @@ class Sweep:
         if not (findings or squash or rebase):
             return
         body = write_comment(repo, sha, self.me, pull["base"]["ref"], findings, squash, rebase)
-        plain_body = re.sub(r"\\(.)", r"\1", body)
-        if PRIVATE.search(plain_body) or any(word in plain_body.lower() for word in self.private):
-            raise Failure("The comment has private details in it, so it was not posted.")
+        self.check_private(body)
         name = "%s#%d" % (repo, pull["number"])
         if self.dry_run:
             self.actions.append("Would comment on %s." % name)
@@ -879,53 +880,37 @@ class Sweep:
         entry["asked_rebase"] = entry.get("asked_rebase") or rebase
         self.save()
 
-    def approve(self, repo, pull, discussion, entry):
+    def check_private(self, body):
+        """Stops before posting something with private details in it."""
+        plain_body = re.sub(r"\\(.)", r"\1", body)
+        if PRIVATE.search(plain_body) or any(word in plain_body.lower() for word in self.private):
+            raise Failure("The comment has private details in it, so it was not posted.")
+
+    def recommend(self, repo, pull, discussion, entry):
+        """Posts a review that asks me to approve. It is a comment, and does not count as an approval."""
         sha, name = pull["head"]["sha"], "%s#%d" % (repo, pull["number"])
         summary = plain(entry["verdict"]["summary"])
+        body = write_recommendation(self.me, pull["base"]["ref"], sha, summary)
+        self.check_private(body)
         if self.dry_run:
-            if entry.get("would_approve") != sha:
-                self.actions.append("Would approve %s." % name)
-                entry["would_approve"] = sha
-            return "ready", "Would be approved. " + summary
+            if entry.get("would_recommend") != sha:
+                self.actions.append("Would recommend %s." % name)
+                self.comments.append((name, body))
+                entry["would_recommend"] = sha
+            return "ready", "Would be recommended. " + summary
         fresh = self.confirm(repo, pull, discussion)
         if (fresh.get("auto_merge") or not fresh["mergeable"] or fresh["commits"] != 1
                 or ci_state(self.github, repo, sha)[0] != "green"):
             raise Changed()
-        review = self.github.write("POST", repo, "pulls/%d/reviews" % pull["number"], {
-            "event": "APPROVE",
-            "commit_id": sha,
-            "body": "This approval was written by an AI (Claude) on behalf of `@%s`. The review found no problems, and "
-                    "CI passed. A maintainer still decides whether to merge.\n\n%s -->"
-                    % (self.me, marker(pull["base"]["ref"], sha)),
-        })
+        review = self.github.write("POST", repo, "pulls/%d/reviews" % pull["number"],
+                                   {"event": "COMMENT", "commit_id": sha, "body": body})
         entry["covers"] = review["id"]
-        self.actions.append("Approved %s." % name)
+        self.actions.append("Recommended %s." % name)
         self.save()
-        return "ready", "Approved. " + summary
-
-    def withdraw(self, repo, pull, entry, discussion):
-        """Dismisses the approvals this script gave, and no other review. Returns the discussion after that."""
-        approvals = [r for r in discussion.script_reviews() if r["state"] == "APPROVED"]
-        if not approvals:
-            return discussion
-        name = "%s#%d" % (repo, pull["number"])
-        if self.dry_run:
-            self.actions.append("Would withdraw the approval of %s." % name)
-            return discussion
-        for review in approvals:
-            # Saved first, so that a request that only seems to fail does not look like a dismissal by a person.
-            entry["withdrawn"] = sorted(set(entry.get("withdrawn", [])) | {review["id"]})
-            self.save()
-            self.github.write("PUT", repo, "pulls/%d/reviews/%d/dismissals" % (pull["number"], review["id"]), {
-                "message": "This approval no longer fits the pull request, so an AI (Claude) withdrew it on behalf of "
-                           "`@%s`." % self.me,
-                "event": "DISMISS",
-            })
-        self.actions.append("Withdrew the approval of %s." % name)
-        return Discussion(self.github, repo, pull["number"], self.me)
+        return "ready", "Recommended. " + summary
 
     def summary(self):
-        counts = [(len(self.groups["ready"]), "ready to merge"), (len(self.groups["you"]), "need you"),
+        counts = [(len(self.groups["ready"]), "ready to approve"), (len(self.groups["you"]), "need you"),
                   (len(self.groups["waiting"]), "waiting"), (len(self.groups["deferred"]), "not reviewed yet"),
                   (len(self.errors), "failed")]
         return "%s, cost $%.2f" % (", ".join("%d %s" % c for c in counts), self.cost)
@@ -933,7 +918,7 @@ class Sweep:
     def report(self):
         parts = ["# Pull Request Reviews, %s%s" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
                                                  " (Dry Run)" if self.dry_run else ""), self.summary() + "."]
-        for title, lines in (("Ready to Merge", self.groups["ready"]), ("Needs Your Decision", self.groups["you"]),
+        for title, lines in (("Ready for You to Approve", self.groups["ready"]), ("Needs Your Decision", self.groups["you"]),
                              ("Failed", ["- " + e for e in self.errors]), ("Waiting", self.groups["waiting"]),
                              ("Not Reviewed Yet", self.groups["deferred"]),
                              ("Done in This Run", ["- " + a for a in self.actions])):

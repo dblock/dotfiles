@@ -4,13 +4,11 @@
 <dict>
   <key>Label</key>
   <string>com.dblock.review-pull-requests</string>
-  <!-- Remove the dry-run option to let it comment, allow CI and approve. -->
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
     <string>-l</string>
     <string>/Users/dblock/source/dotfiles/scripts/osx/review-pull-requests.sh</string>
-    <string>--dry-run</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>

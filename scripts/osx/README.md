@@ -49,9 +49,9 @@ It uses the Claude Code login from the Keychain. If a scheduled run cannot authe
 
 ## Review Pull Requests
 
-[review-pull-requests.sh](review-pull-requests.sh) runs the [review-pull-requests](../../agents/skills/review-pull-requests/SKILL.md) skill twice a day, and writes each report to `~/Library/Logs/review-pull-requests/<date>-<time>.md`. It reviews other people's pull requests in the projects listed in [projects.yml](../../agents/skills/review-pull-requests/projects.yml), allows CI for first-time contributors, comments, and approves. It never merges. It posts a notification only when something changed, and shows an alert when something failed.
+[review-pull-requests.sh](review-pull-requests.sh) runs the [review-pull-requests](../../agents/skills/review-pull-requests/SKILL.md) skill twice a day, and writes each report to `~/Library/Logs/review-pull-requests/<date>-<time>.md`. It reviews other people's pull requests in the projects listed in [projects.yml](../../agents/skills/review-pull-requests/projects.yml), allows CI for first-time contributors, comments, and recommends what to approve. It never approves or merges. It posts a notification only when something changed, and shows an alert when something failed.
 
-The LaunchAgent passes `--dry-run`, so for now it reviews without changing anything on GitHub. To turn it on, remove that option from the [LaunchAgent](LaunchAgents/com.dblock.review-pull-requests.plist) and rerun [schedule.sh](schedule.sh). Test one pull request with `scripts/osx/review-pull-requests.sh --dry-run --pr owner/repo#7`. Test the scripts, without running Claude, with `bash scripts/osx/review-pull-requests.test.sh` and `python3 -I agents/skills/review-pull-requests/review.test.py`.
+To try it without changing anything on GitHub, pass `--dry-run`. Test one pull request with `scripts/osx/review-pull-requests.sh --dry-run --pr owner/repo#7`. Test the scripts, without running Claude, with `bash scripts/osx/review-pull-requests.test.sh` and `python3 -I agents/skills/review-pull-requests/review.test.py`.
 
 ## Update Profile
 

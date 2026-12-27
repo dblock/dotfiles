@@ -32,8 +32,8 @@ run() {
   [[ "$actual" == "$expected" ]] || fail "expected status $expected, got $actual"
 }
 
-run 0 STUB_REPORT="Full report." STUB_SUMMARY="1 ready to merge" bash "$script" --dry-run --pr o/r#7
-grep -q "1 ready to merge; report in .*-dry-run.md" "$tmp/alerts" || fail "no notification"
+run 0 STUB_REPORT="Full report." STUB_SUMMARY="1 ready to approve" bash "$script" --dry-run --pr o/r#7
+grep -q "1 ready to approve; report in .*-dry-run.md" "$tmp/alerts" || fail "no notification"
 grep -qx -- "--dry-run" "$tmp/args" || fail "the dry run option was not passed on"
 grep -qx "o/r#7" "$tmp/args" || fail "the pull request was not passed on"
 
