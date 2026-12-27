@@ -2,12 +2,15 @@
 # Deletes merged branches and their worktrees in the current checkout, or in every checkout up to four levels below each
 # given directory, as scripts/osx/LaunchAgents/com.dblock.git-delete-merged.plist does weekly for ~/source.
 #
-# A local branch counts as merged only when a merged GitHub pull request from the checkout's origin owner, to its
-# upstream or origin repository, has the branch's local tip as its head or contains it, so rebase and squash merges are
-# recognized and branches with unpushed commits are kept. A clean linked worktree on a merged branch is removed, and a
-# clean main checkout on one switches to the default branch. Dirty worktrees, checkouts with a rebase, merge,
-# cherry-pick, or bisect in progress, and worktrees with ignored files other than build output are skipped, and
-# nothing is forced. Unless --local-only, it also deletes origin branches merged into the origin default branch.
+# A local branch counts as merged only when a merged GitHub pull request to the checkout's upstream or origin
+# repository, from the owner of either or the logged-in user, has the branch's local tip as its head or contains it,
+# or had it before a force-push, so rebase and squash merges are recognized and branches with unpushed commits are
+# kept. A clean linked worktree on a merged branch is removed, and a clean main checkout on one switches to the
+# default branch. Dirty worktrees, checkouts with a rebase, merge, cherry-pick, or bisect in progress, and worktrees
+# with ignored files other than build output are skipped, and nothing is forced. Clean or not, a linked worktree with
+# nothing changed in 14 days whose branch has no open or merged pull request, or that has no branch checked out, is
+# listed with its size and kept. Unless --local-only, it also deletes origin branches merged into the origin default
+# branch.
 #
 # Usage: git-delete-merged [--local-only] [--dry-run] [<dir> ...]
 #   --local-only  Leave remote branches alone.
@@ -35,10 +38,16 @@ source "$(dirname "${BASH_SOURCE[0]}")/github-ssh-fallback"
 command -v gh > /dev/null || { echo "gh is not installed." >&2; exit 1; }
 gh auth status > /dev/null 2>&1 || { echo "gh is not authenticated, run gh auth login." >&2; exit 1; }
 
+login="$(gh api user --jq .login < /dev/null 2>/dev/null)"
+
 # Ignored files a removed worktree may lose, matched by file or directory name; any other keeps the worktree.
-build_output=" node_modules coverage dist pkg target tmp log .bundle .rspec_status .eslintcache .DS_Store Gemfile.lock package-lock.json yarn.lock pnpm-lock.yaml Cargo.lock "
+build_output=" node_modules coverage dist pkg target tmp log __pycache__ .bundle .rspec_status .eslintcache .DS_Store Gemfile.lock package-lock.json yarn.lock pnpm-lock.yaml Cargo.lock "
+
+# Days without a changed file or checkout after which a worktree with no open or merged pull request is listed.
+idle_days=14
 
 deleted=0
+idle=0
 skipped=0
 failed=0
 
@@ -74,24 +83,63 @@ operation_in_progress() {
   return 1
 }
 
-# Prints "<state> <head>" of the pull request from $owner's branch $1 to repository $2, preferring a merged one.
+# Prints "<state> <head> <number>" of the pull request from branch $1 of one of $owners to repository $2, preferring a
+# merged one.
 pull_request() {
-  gh pr list -R "$2" --head "$1" --state all --limit 20 --json state,headRefOid,headRepositoryOwner \
-    --jq "[.[] | select(.headRepositoryOwner.login == \"$owner\")] | (map(select(.state == \"MERGED\")) + .)[0] // empty | \"\(.state) \(.headRefOid)\"" \
+  gh pr list -R "$2" --head "$1" --state all --limit 20 --json number,state,headRefOid,headRepositoryOwner \
+    --jq "[.[] | select(.headRepositoryOwner.login as \$owner | \"$owners\" | split(\" \") | index(\$owner))] | (map(select(.state == \"MERGED\")) + .)[0] // empty | \"\(.state) \(.headRefOid) \(.number)\"" \
     < /dev/null 2>/dev/null
+}
+
+# Whether commit $1 is in commit $2, when the checkout has both.
+contains() {
+  [[ "$1" == "$2" ]] && return 0
+  git cat-file -e "$2^{commit}" 2>/dev/null && git merge-base --is-ancestor "$1" "$2"
+}
+
+# Whether commit $1 was in pull request $3 of repository $2 before a force-push, so that GitHub has it and a later
+# version replaced it.
+was_force_pushed() {
+  local oid
+  while read -r oid; do
+    [[ -n "$oid" ]] && contains "$1" "$oid" && return 0
+  done < <(gh api graphql -F "owner=${2%%/*}" -F "name=${2#*/}" -F "number=$3" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          timelineItems(last: 100, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) {
+            nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } }
+          }
+        }
+      }
+    }' --jq '.data.repository.pullRequest.timelineItems.nodes[] | .beforeCommit.oid // empty, .afterCommit.oid // empty' \
+    < /dev/null 2>/dev/null)
+  return 1
+}
+
+# Lists the worktree at $1, for reason $2, if no file or checkout in it changed in the last $idle_days days.
+list_idle() {
+  local head_log changes=""
+  [[ -d "$1" ]] || return
+  head_log="$(git -C "$1" rev-parse --path-format=absolute --git-path logs/HEAD)"
+  [[ -z "$(find "$1" "$head_log" -type f ! -name .DS_Store -mtime "-$idle_days" -print -quit 2>/dev/null)" ]] || return
+  [[ -z "$(git -C "$1" status --porcelain 2>/dev/null | head -1)" ]] || changes=" It has uncommitted changes."
+  log "Idle worktree, $(du -sh "$1" 2>/dev/null | cut -f1 | tr -d ' '): $1 $2.$changes"
+  idle=$((idle + 1))
 }
 
 # Cleans up the checkout at $1.
 delete_merged() {
-  local dir="$1" origin upstream remote error default main branch tip wt result state head repo merged
+  local dir="$1" origin upstream remote error default main branch tip wt result state head number repo merged
+  local lookup_failed
   # Version managers loaded by the login shell, such as rvm, redefine cd.
   builtin cd "$dir" || return
   origin="$(slug origin)"
   [[ -n "$origin" ]] || return
-  # Only the default branch: nothing to delete.
-  [[ "$(git for-each-ref refs/heads | wc -l)" -gt 1 ]] || return
+  # Only the default branch and no linked worktrees: nothing to delete or list.
+  [[ "$(git for-each-ref refs/heads | wc -l)" -gt 1 || "$(git worktree list | wc -l)" -gt 1 ]] || return
   upstream="$(slug upstream)"
-  owner="${origin%%/*}"
+  owners="${origin%%/*} ${upstream%%/*} $login"
   if operation_in_progress; then
     log "Skipping $dir: an operation is in progress."
     skipped=$((skipped + 1))
@@ -113,18 +161,27 @@ delete_merged() {
   while read -r -u 4 branch tip; do
     [[ "$branch" == "$default" || "$branch" == gh-pages ]] && continue
     result=""
+    lookup_failed=false
     for repo in $upstream $origin; do
-      result="$(pull_request "$branch" "$repo")"
+      result="$(pull_request "$branch" "$repo")" || lookup_failed=true
       [[ -n "$result" ]] && break
     done
-    state="${result%% *}"
-    head="${result#* }"
-    [[ "$state" == MERGED ]] || continue
-    if [[ "$head" != "$tip" ]] && ! { git cat-file -e "$head^{commit}" 2>/dev/null && git merge-base --is-ancestor "$tip" "$head"; }; then
+    read -r state head number <<< "$result"
+    wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')"
+    if [[ "$state" != MERGED ]]; then
+      if [[ -n "$wt" && "$wt" != "$main" && "$state" != OPEN ]] && ! $lookup_failed; then
+        if [[ "$state" == CLOSED ]]; then
+          list_idle "$wt" "is on $branch, whose pull request was closed without merging"
+        else
+          list_idle "$wt" "is on $branch, which has no pull request"
+        fi
+      fi
+      continue
+    fi
+    if ! contains "$tip" "$head" && ! was_force_pushed "$tip" "$repo" "$number"; then
       log "Keeping $dir $branch: it has commits that are not in the merged $repo pull request."
       continue
     fi
-    wt="$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')"
     if [[ -n "$wt" ]]; then
       if [[ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]]; then
         log "Skipping $dir $branch: $wt has uncommitted changes."
@@ -144,10 +201,14 @@ delete_merged() {
         run git worktree remove "$wt" || { failed=$((failed + 1)); continue; }
       fi
     fi
-    log "Deleting $dir $branch, merged in $repo."
+    log "Deleting $dir $branch at ${tip:0:12}, merged in $repo#$number."
     if run git branch -q -D "$branch"; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi
   done 4< <(git for-each-ref --format='%(refname:short) %(objectname)' refs/heads)
   run git worktree prune
+
+  while IFS= read -r -u 4 wt; do
+    [[ "$wt" == "$main" ]] || list_idle "$wt" "has no branch checked out"
+  done 4< <(git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} $0=="detached"{print p}')
 
   if ! $local_only && git show-ref -q "refs/remotes/origin/$default"; then
     merged="$(git branch -r --merged "origin/$default" --format='%(refname:short)' | sed -n 's#^origin/##p' | grep -vxE "HEAD|origin|$default")"
@@ -170,7 +231,7 @@ else
     done 3< <(find "$root" -maxdepth 4 -name .git -type d -prune 2>/dev/null)
   done
 fi
-log "Deleted $deleted branches, skipped $skipped, failed $failed."
+log "Deleted $deleted branches, skipped $skipped, failed $failed, listed $idle idle worktrees."
 [[ "$failed" -eq 0 ]]
 exit
 }
