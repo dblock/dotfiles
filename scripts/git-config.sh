@@ -7,6 +7,10 @@ git config --global user.email "dblock@dblock.org"
 git config --global user.login "dblock"
 git config --global push.default simple
 
+# Check out files in parallel, with one worker per logical core.
+# https://x.com/daniellockyer/status/2137120942266454097
+git config --global checkout.workers 0
+
 # https://hackernoon.com/lesser-known-git-commands-151a1918a60#.qm8moxzcy
 git config --global alias.please 'push --force-with-lease'
 git config --global alias.commend 'commit --amend --no-edit'
