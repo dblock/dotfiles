@@ -11,7 +11,7 @@ Follow the shared development instructions and each repository's `AGENTS.md` and
 
 ## Limits
 
-- Optimize the wait, from the start of the first run a push triggers to the end of the last check, not the total runner minutes. Report a change that adds many runner minutes to a private repository, since those are billed.
+- Optimize the wait, from the start of the first run a push triggers to the end of the last check, not the total runner minutes. When the repository names required checks, the wait ends with the last required check. Report a change that adds many runner minutes to a private repository, since those are billed.
 - Never drop or skip a test, platform, or runtime version, and never weaken, rename, or remove a required check.
 - Never use larger or paid runners, or a paid service. Suggest them instead.
 - Propose a change only when it should cut the wait by at least 1 minute and 20%. When several jobs are nearly as slow as each other, fixing one saves almost nothing, so apply this bar to the whole stack of PRs, not to each PR.
@@ -32,15 +32,18 @@ If the user names one project, use only that one. Otherwise discover active proj
 Judge without changing anything. For several projects, start one background subagent per project, and have each one follow this section only.
 
 1. Read the workflows on the default branch, including reusable workflows, composite actions, and the scripts they run.
-2. List the last 5 successful pull request runs of each workflow, and their jobs and steps with start and end times. Use runs of the current workflows, and leave out runs that skipped most of their work. A judgement needs only a few runs, not a survey.
-3. Find what a PR waits on: the job that ends last, and every job that would end last once that one is faster. The slowest job left alone is the floor for this round.
-4. Download the logs of those jobs with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<id>/logs`, and split their time by command and by test program. Name the cause of the time, such as a tool compiled from source, one slow test program, or steps that run one after another, and not only the slow step.
-5. Match each cause to the playbook. A cause the playbook does not cover can still have a fix; say that it is unproven.
-6. Check open and closed PRs for the same change or the same files. Do not repeat work that is open, or that was tried and rejected.
-7. Give one verdict:
-   - **Improve**: the causes, the changes, the expected wait before and after, and the confidence (high, medium, or low).
-   - **Leave alone**: why, such as a wait already under 3 minutes, or no change that meets the bar.
-   - **Needs you**: a change that trades something away, such as running a check only on the default branch, with the tradeoff, or one that needs new infrastructure, with its cost.
+2. List the last 5 successful pull request runs of each workflow, and their jobs and steps with start and end times. Use runs of the current workflows, and leave out runs that skipped most of their work. A judgement needs only a few runs, not a survey. A rerun is a new attempt of the same run, so time each attempt alone with `gh run view <id> --attempt <n>`, and leave out attempts that reran only some jobs.
+3. List the check runs of those runs' head commits with `gh api repos/<owner>/<repo>/commits/<sha>/check-runs`, and time each from `started_at` to `completed_at`. They include checks that no workflow file defines, such as CodeQL default setup or another app's check.
+4. Read the required checks from `gh api repos/<owner>/<repo>/rules/branches/<branch>`, and from `protection` in `gh api repos/<owner>/<repo>/branches/<branch>`. When some are required, the wait ends with the last required one. Report a slower check that is not required, but do not count it.
+5. Find what a PR waits on: the check that ends last, and every check that would end last once that one is faster. The slowest check left alone is the floor for this round. A sweep cannot change a check that no workflow defines, so when one ends last, report it under **needs you**.
+6. Test this against one run. The jobs on that chain, with the gaps between them, should add up to the run's time from start to end. When they do not, the jobs wait on something else, such as a `needs`, a concurrency group, or a free runner. Find it before sizing a change.
+7. Download the logs of those jobs with `gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<id>/logs`, and split their time by command and by test program. Name the cause of the time, such as a tool compiled from source, one slow test program, or steps that run one after another, and not only the slow step.
+8. Match each cause to the playbook. A cause the playbook does not cover can still have a fix; say that it is unproven.
+9. Check open and closed PRs for the same change or the same files. Do not repeat work that is open, or that was tried and rejected.
+10. Give one verdict:
+    - **Improve**: the causes, the changes, the expected wait before and after, and the confidence (high, medium, or low).
+    - **Leave alone**: why, such as a wait already under 3 minutes, or no change that meets the bar.
+    - **Needs you**: a change that trades something away, such as running a check only on the default branch, with the tradeoff, or one that needs new infrastructure, with its cost.
 
 Save each verdict with its date and the commit judged in `~/Library/Logs/improve-ci/verdicts/<owner>--<repo>.md`. These files can name private repositories, so never copy them into a repository.
 

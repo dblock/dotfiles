@@ -2,6 +2,7 @@ apdex
 autocorrection
 buildpack
 buildpacks
+Buildx
 ci
 claude
 CLI

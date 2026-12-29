@@ -199,8 +199,9 @@ This example saves on every run. If the repository is near its cache limit, save
 - ESLint: use `--cache-strategy content`. A checkout gives every file a new modification time, so the default strategy never hits.
 - RuboCop: set `RUBOCOP_CACHE_ROOT` to a folder in the workspace and cache it. RuboCop checks file content, configuration, Ruby version and its own version.
 - TypeScript: turn on `incremental` and cache the `.tsbuildinfo` file. If `tsc` also writes output, cache the output with it.
+- TypeScript 7 is a native compiler, and `tsc` itself is much faster. It is a major upgrade, so do not make it in a CI sweep. Name it in the verdict and leave it to the dependency sweep.
 
-**When it does not work.** Do not cache ESLint results when typed rules are on. The cache works per file and can miss errors caused by another file. typescript-eslint [advises against it](https://typescript-eslint.io/troubleshooting/faqs/eslint/). Caching only `.tsbuildinfo` can leave output files missing, as [`backstage #37768`](https://github.com/backstage/backstage/pull/37768) found. A cache saved only by pull requests always misses on a new one; [`studio #785`](https://github.com/dommaker/studio/pull/785) removed its cache for this reason. See entry 1.
+**When it does not work.** Do not cache ESLint results when typed rules are on. The cache works per file and can miss errors caused by another file. typescript-eslint [advises against it](https://typescript-eslint.io/troubleshooting/faqs/eslint/). Caching only `.tsbuildinfo` can leave output files missing, as [`backstage #37768`](https://github.com/backstage/backstage/pull/37768) found. A cache saved only by pull requests always misses on a new one; [`studio #785`](https://github.com/dommaker/studio/pull/785) removed its cache for this reason. See entry 1. Tools that call the compiler's API, such as typescript-eslint, must support TypeScript 7 before a project can move to it.
 
 **Evidence.** Measured (CI).
 
@@ -209,6 +210,7 @@ This example saves on every run. If the repository is near its cache limit, save
 - [`maximal #846`](https://github.com/stuffbucket/maximal/pull/846), local: with every file touched, the default strategy took 46.2s and the content strategy 1.1s.
 - [`ubicloud #3156`](https://github.com/ubicloud/ubicloud/pull/3156): RuboCop went from over 20 seconds to "a few seconds if nothing has changed".
 - [`backstage #37768`](https://github.com/backstage/backstage/pull/37768): `tsc` went from about 50s to about 11s for unchanged trees.
+- [Linear](https://linear.app/now/ci-bottleneck-reworked), unproven on hosted runners: the native compiler cut the weekly median of the `tsc` check by 73%. The post gives no times, and Linear runs on third-party runners.
 - [RuboCop caching documentation](https://github.com/rubocop/rubocop/blob/master/docs/modules/ROOT/pages/usage/caching.adoc).
 
 **Ecosystems.** JavaScript, TypeScript, Ruby.
@@ -303,6 +305,7 @@ ci:
 - [`berang #132`](https://github.com/Mona-kecil/berang/pull/132): a docs-only change went from 10m23s to 14s, with an always-running `CI` job.
 - [Required checks documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks): explains the pending and success cases.
 - [`annowltate #7`](https://github.com/Gram21/annowltate/pull/7): avoided a README skip because required checks would stay pending.
+- [`codex #16072`](https://github.com/openai/codex/pull/16072) goes further and runs its full Cargo matrix only on pushes to `main`. It gives no times. A failure then shows up after the merge, so this is a **needs you** verdict, not a change for a sweep.
 
 **Ecosystems.** All. Best in monorepos and repositories with many docs changes.
 
@@ -479,7 +482,7 @@ services:
 
 ## 18. Fix the Few Slowest Tests
 
-**Symptom.** A few tests take a large share of the time. Find them with `rspec --profile`, nextest's per-test times or Vitest's verbose report. Look for real password hashing, sleeps, repeated migrations and large factories.
+**Symptom.** A few tests take a large share of the time. Find them with `rspec --profile`, nextest's per-test times or Vitest's verbose report. Look for real password hashing, sleeps, repeated migrations, large factories and a new process started for every case.
 
 **Change.** Keep what the test checks and make its setup cheaper.
 
@@ -487,12 +490,14 @@ services:
 - Migrate the database once and copy or roll it back, not once per file.
 - Replace sleeps with a wait for the event, or with a clock the test controls.
 - Create only the records that the test reads.
+- Call the code in the test process when many cases each start a program. Keep a few cases that run the real command.
 
 **When it does not work.** If time is spread evenly over thousands of tests, use entries 12 to 14. If the critical path is another job, the wait does not change. Security settings must be lowered only in tests; add a test that checks the production value. Do not remove assertions to gain time.
 
 **Evidence.** Measured (CI and local).
 
 - [`apassy #75`](https://github.com/apassy-org/apassy/pull/75): a cheaper test key function cut serial test time by 25%. Replacing real waits cut about 250 s.
+- [`openai-python #3830`](https://github.com/openai/openai-python/pull/3830): 1,760 cases each started a Python process, at about 180 ms against 0.9 ms in-process. Loading the checker once per worker cut the test job from 7m00s to 2m41s. The cases that test the command line still start it.
 - [`cracken #52`](https://github.com/shayodonnell/cracken/pull/52), Python, local: lowering the bcrypt cost from 12 to 4 went from 116s to 11s. The same idea applies to Ruby.
 - [`liftlog #24`](https://github.com/Tiilin/liftlog/pull/24), local: migrating once cut each file from 4–5 s to 1–2 s.
 - [Evil Martians](https://evilmartians.com/chronicles/test-prof-digest-2026-surprising-finds-from-30k-specs), RSpec: one group of specs went from 2m50s to 40s on the author's machine.
@@ -545,6 +550,45 @@ These are two small, independent settings. Test each one alone.
 
 **Ecosystems.** All.
 
+## 21. Keep Docker Image Layers Between Runs
+
+**Symptom.** A job runs `docker build` or `docker/build-push-action` without `cache-from`, and takes a minute or more. The log shows the same `apt-get` or package install layers built on every run.
+
+**Change.** Build with Buildx and read the layers from the GitHub Actions cache. Write them only on the default branch, as in entry 1.
+
+```yaml
+- uses: docker/setup-buildx-action@v4
+- uses: docker/build-push-action@v7
+  with:
+    context: .
+    load: true
+    cache-from: type=gha,scope=image
+    cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=image' || '' }}
+```
+
+- Give each image and each platform its own `scope`. Builds that share one overwrite each other.
+- In the Dockerfile, copy the lockfile and install dependencies before copying the source. Put `.git` in `.dockerignore`, since it differs in every checkout.
+- A `--mount=type=cache` in the Dockerfile is empty on every new runner. This cache keeps layers, not mounts, so dependencies need a layer of their own.
+
+**When it does not work.**
+
+- Writing the cache takes time on every run that does it. [`archivr #94`](https://github.com/thegeneralist01/archivr/pull/94) measured 13–60 s, and [`sharedlists #10`](https://github.com/Sn0wye/sharedlists/pull/10) 50–114 s. This is why only the default branch writes.
+- The first run is slower than no cache at all. In [`lado #262`](https://github.com/ladohq/lado/pull/262) a cold run that also wrote the cache took 242 s, against 76 s before.
+- A small image can get slower. In [`html-to-pdf #28`](https://github.com/muehlemann-popp/html-to-pdf/pull/28) the build went from 56–61 s to 85 s with the default `docker-container` driver, warm or cold. With `driver: docker` in `setup-buildx-action` it took 46–51 s. `lado #262` also found that loading the image into Docker took most of a warm build.
+- A cached `apt-get upgrade` layer keeps old packages until the Dockerfile changes. Do not let a release build read such a layer. `html-to-pdf #28` changes its scope every day for this reason.
+- Layers count against the cache limit of the repository.
+
+**Evidence.** Measured (CI).
+
+- [`utena #456`](https://github.com/mole-squad/utena/pull/456): the image job went from 339–443 s to 93 s warm. The first run took 628 s.
+- [`atlas #602`](https://github.com/esoteria-hq/atlas/pull/602): the image job went from 4m36s to 2m04s. The default branch fills the cache in a separate job.
+- [`lado #262`](https://github.com/ladohq/lado/pull/262): the image step went from a median of 76 s to 44–70 s on x64, and from 66 s to 39–43 s on arm64.
+- [`prism-app #2131`](https://github.com/WFP-VAM/prism-app/pull/2131): about 7.5 of 9 minutes went to building images. The job is reported at 3 to 4 minutes with a warm cache.
+- [`chek #136`](https://github.com/readchek/chek/pull/136), local: with dependencies in a layer of their own, a build after a code change went from 6m40s to 1m16s.
+- [Docker documentation on caching in GitHub Actions](https://docs.docker.com/build/ci/github-actions/cache/).
+
+**Ecosystems.** All that build an image in CI.
+
 ## Tools That Need Infrastructure
 
 Test queues, coordinators, remote caches and other services that a project must run or configure have a very high bar. They add a part that can fail, and someone has to maintain it. A sweep never adds one. It may suggest one when all of these are true:
@@ -566,6 +610,14 @@ Running likely failures first makes a red result arrive sooner. It does not shor
 - Jest and Vitest already run files that failed last time first, if their cache is kept between runs. This is in the source of [Jest's sequencer](https://github.com/jestjs/jest/blob/main/packages/jest-test-sequencer/src/index.ts) and [Vitest's sequencer](https://github.com/vitest-dev/vitest/blob/main/packages/vitest/src/node/sequencers/BaseSequencer.ts).
 - RSpec has `--only-failures`. It needs [`example_status_persistence_file_path`](https://rspec.info/features/3-13/rspec-core/command-line/only-failures/) and a saved status file.
 - Always run the full suite afterwards. A separate job that the suite waits for makes green runs longer. [`jobdeputy #356`](https://github.com/jobdeputy/jobdeputy/pull/356) skips that job's work when the last run passed. [`rikkun-World #450`](https://github.com/YujiTani/rikkun-World/pull/450) is a second example.
+
+## Idea Without an Entry: Job Timeouts
+
+A job that hangs runs for up to 6 hours, and the pull request waits that long for a red result. `timeout-minutes` ends it sooner. It does not shorten a green run, so it is not a full entry, and it does not count towards the bar. Add it only to a job that another change already touches.
+
+- Set the limit from the job's own history, at several times its slowest green run. A cold cache or a slow runner must still fit.
+- [`job-iteration #717`](https://github.com/Shopify/job-iteration/pull/717) gave a matrix that runs in under a minute a limit of 5 minutes, after a test looped forever.
+- [`confidence-sdk-flutter #72`](https://github.com/spotify/confidence-sdk-flutter/pull/72) set a limit on the job and a shorter one on its test step. A green run took 6m34s.
 
 ## Sources Left Out
 

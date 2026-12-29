@@ -13,3 +13,13 @@ These sources were read for the [playbook](playbook.md) and left out. The monthl
 - [`portareos #155`](https://github.com/portare-ch/portareos/pull/155): adds an arm64 benchmark but gives no result.
 - [`DataJunction #2806`](https://github.com/DataJunction/dj/pull/2806): the description is empty.
 - [`Rovara-Code #1329`](https://github.com/PrepLabsAI/Rovara-Code/pull/1329) and [`Jovie #22713`](https://github.com/JovieInc/Jovie/pull/22713): type checking caches with no like-for-like CI time.
+- [StarSling's 2026 wrap-up](https://starsling.dev/blog/ci-optimizations-2026): a vendor's roundup with no times of its own, and much of it needs paid runners. Its technique pages are a list of leads; see below.
+- [`confidence-resolver #132`](https://github.com/spotify/confidence-resolver/pull/132) and [`sync-engine-fork #223`](https://github.com/stripe/sync-engine-fork/pull/223): Docker registry caches with no time before the change. Entry 21 uses sources that give times.
+- [`bun #36175`](https://github.com/oven-sh/bun/pull/36175): 19% to 42% faster shards, but on Buildkite with the project's own machines, and mixed with more CPUs.
+- [`codex #27855`](https://github.com/openai/codex/pull/27855) and [`sorbet #10214`](https://github.com/sorbet/sorbet/pull/10214): a release packaging step and a 25 s clone in a gate job. Neither is on the path of a pull request for more than seconds.
+
+## Lists of Leads
+
+The monthly refresh reads these lists for new sources. A list is not a source: take an entry only from the merged pull request or post behind it, and check the times there.
+
+- [StarSling's CI playbooks](https://starsling.dev/ci-playbooks.md): about 190 techniques, each linked to merged pull requests and posts from large projects. Read on 2026-12-28. Its own summaries overstate some sources: one cited change ran on Buildkite, and two had no times. Skip what needs paid runners or a hosted service.
