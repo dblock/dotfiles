@@ -21,7 +21,6 @@
     "deny": [],
     "defaultMode": "bypassPermissions"
   },
-  "model": "sonnet",
   "hooks": {
     "SessionStart": [
       {
@@ -78,6 +77,9 @@
       }
     ]
   },
+  "worktree": {
+    "bgIsolation": "none"
+  },
   "enabledPlugins": {
     "agent-baby-names@dblock": true
   },
@@ -99,39 +101,5 @@
   "autoContinueAtUsageLimit": false,
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
-  "worktree": {
-    "bgIsolation": "none"
-  },
-  "modelSettings": {
-    "claude-sonnet-5-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-opus-5-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-fable-5-2": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-haiku-5-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-fable-5-1": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-sonnet-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-opus-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-fable-5": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-opus-4-8": {
-      "autoCompactWindow": "auto"
-    },
-    "claude-opus-4-7": {
-      "autoCompactWindow": "auto"
-    }
-  }
+  "model": "sonnet"
 }
