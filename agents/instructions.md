@@ -27,7 +27,7 @@ Always merge by fast-forwarding the base branch from a local checkout, regardles
 1. Confirm that CI passed on the PR's current head and that its commits are signed.
 2. Check the base branch's rules and protection, because an administrator's push can bypass them silently. If they require a PR, review, or check that the push would bypass, stop and report the constraint rather than bypassing it or choosing another merge method.
 3. Fetch, then push the head without forcing: `git push origin <head-sha>:refs/heads/<base>`. If the base has moved, rebase and re-sign locally, push the PR branch with a lease, and wait for CI before trying again.
-4. Verify on GitHub that the PR shows as merged and that the base has the same signed commits. A PR in a security advisory's private fork can stay open after this; that is harmless, so report it and leave it.
+4. Verify on GitHub that the PR shows as merged and that the base has the same signed commits. A PR in a security advisory's private fork can stay open after this. Once its commits are on the public base branch, close it, because GitHub does not publish an advisory while its fork has an open PR.
 
 For a stack, push the head of the highest PR being merged to the trunk, which merges the layers below it too. Then verify every merged PR, and change the base of any that is still open to the trunk. PRs above the merged ones need only their base changed, not a rebase.
 
