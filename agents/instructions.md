@@ -33,7 +33,14 @@ When working on multiple changes or features, split them into small, focused PRs
 
 Create and maintain stacks with `git` and `gh`, and register them as native GitHub stacks with the `gh stack` extension: `gh stack link --base <trunk> <bottom-pr> ... <top-pr>` works for existing PRs without local stack tracking. Verify registration on GitHub with `gh api repos/<owner>/<repo>/pulls/<number> --jq .stack`, since `gh stack view` reads only local state. Stacked PRs share the issue and PR number sequence. Report unsupported native stack operations rather than silently substituting an ordinary dependent-PR chain. Native stacks don't support PRs from forks: `gh stack link` fails with "Pull requests from forks cannot be added to stacks" after trying to change each PR's base, so don't run it for PRs whose head branches live in a fork. Upstream can't target a fork branch, so every PR in such a chain targets the upstream base branch and includes the layers below it. Open them in stack order, start each description with "Stacked on #<number>; review only the top commit.", and tell the user the chain isn't a native stack. Preserve existing stacks and their complete membership after partial merges, and maintain the remaining base/head chain without replaying already-merged changes. Existing review and approval gates still apply; creating or maintaining a stack does not authorize merging it.
 
-Always merge by fast-forwarding the base branch from a local checkout, regardless of a PR's commit count, so that commits land unchanged and keep the user's signature. Do not merge with GitHub's merge button, `gh pr merge`, or `gh stack merge`: GitHub's rebase merges drop signatures, and it re-signs the PRs above a merged one with its own key. To merge a PR:
+When asked to merge a PR, choose the method in this order. Never use a rebase merge or a merge commit, and do not recommend either or enable them in a repository's settings.
+
+1. The PR is the user's own, in one of the user's own repositories: merge by fast-forwarding the base branch from a local checkout, regardless of the PR's commit count, so that commits land unchanged and keep the user's signature. Do not use GitHub's merge button, `gh pr merge`, or `gh stack merge` for it, because GitHub replaces the user's signature with its own.
+2. The PR has another author, or the repository is not the user's, such as a busy open source project: squash merge with `gh pr merge --squash`.
+
+Squash is the only merge method enabled in the settings of the user's repositories.
+
+To merge a PR by fast-forward:
 
 1. Confirm that CI passed on the PR's current head and that its commits are signed.
 2. Check the base branch's rules and protection, because an administrator's push can bypass them silently. If they require a PR, review, or check that the push would bypass, stop and report the constraint rather than bypassing it or choosing another merge method.
