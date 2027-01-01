@@ -10,7 +10,7 @@ This playbook is for the [improve-ci](SKILL.md) skill. It lists changes that mad
 - Compare warm runs with warm runs. The first run after a cache key changes is cold.
 - Do not drop tests, platforms or runtime versions. Do not weaken required checks. Do not move to paid runners.
 - Follow the bars in the skill's Limits section. A change that adds a gem, library, or test runner must cut the wait by at least 40%. Those entries say **Adds a dependency**. A sweep never adds infrastructure; see [Tools That Need Infrastructure](#tools-that-need-infrastructure).
-- The examples use version tags to stay short. Pin actions the way the repository already does, at their current release.
+- The examples use version tags to stay short. Pin actions the way the repository already does, at their current release. When it has a `.github/workflows/actions.lock`, name actions by exact version tag and run `gh actions-lock` after adding or changing a `uses:` or adding a workflow, as described under Lock GitHub Actions in [update-dependencies](../update-dependencies/SKILL.md).
 
 Evidence labels:
 

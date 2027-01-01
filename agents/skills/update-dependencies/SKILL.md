@@ -37,7 +37,7 @@ If repositories have no local checkout, list them and ask once, for all of them 
 Projects are independent, so do the per-project work in parallel on background tasks rather than one project at a time. With a single named project, do the work directly.
 
 1. In the main session, finish everything that needs the user before fanning out: discovery, the dormant-project question, locating checkouts, and questions about missing checkouts or ambiguous names.
-2. Install shared toolchains once, before fanning out, so parallel tasks do not race, as each ecosystem guide describes; for example, missing Ruby patches and their Bundler versions with `rvm`, Node.js majors with `nvm`, and Rust with `rustup`.
+2. Install shared toolchains once, before fanning out, so parallel tasks do not race, as each ecosystem guide describes; for example, missing Ruby patches and their Bundler versions with `rvm`, Node.js majors with `nvm`, and Rust with `rustup`. Install or upgrade the lockfile extension for GitHub Actions too: `gh extension install github/gh-actions-lock`, or `gh extension upgrade actions-lock` when it is already installed.
 3. Start one background subagent per project, all in the same turn, as one batch, with your agent tool's background mode. Give each one the repository, checkout path, deployed or default branch, the ecosystems it uses, and the paths to this skill and the matching guides, and tell it to follow everything from Prepare Each Checkout through Return the Checkout for that project only.
 4. Subagents must not ask the user questions. When blocked, a subagent returns its checkout, as described under Return the Checkout, and puts the question in its report. Each one returns its part of the report: updates applied and held back, PR URLs with CI results, superseded bot PRs, abandoned attempts, suggestions, and skips.
 5. Do not poll. Wait for completion notifications, and meanwhile only do work that does not touch the projects' checkouts. Each subagent waits for its own PRs' CI and fixes failures before it finishes.
@@ -102,9 +102,20 @@ Before changing a deployed runtime, confirm the version is supported where the p
 
 ### GitHub Actions and Other Manifests
 
-- Update GitHub Actions pinned to exact versions (`@v1.2.3`) to the newest release within the same major. For SHA-pinned actions, update both the SHA and its version comment, resolving the SHA from the release tag. Leave floating major tags (`@v2`) and `@latest` as they are; suggest replacing `@latest` with a pinned version.
+- Update GitHub Actions pinned to exact versions (`@v1.2.3`) to the newest release within the same major. Lock their commits as described under Lock GitHub Actions, instead of pinning them to commit SHAs. Leave floating major tags (`@v2`) and `@latest` as they are; suggest replacing `@latest` with a pinned version.
 - Treat new action majors as major upgrades, except an action or reusable workflow that belongs to a development tool in the manifest, which moves with that tool as described under Development and Test Dependencies.
 - Apply the same rule to Docker base images and service versions in CI (for example MongoDB): update minor and patch versions, and treat majors as major upgrades.
+
+### Lock GitHub Actions
+
+A commit SHA in a workflow is not enough, because GitHub also runs a SHA that exists only in a fork of the action, and nothing checks the version comment next to it. Name actions by exact version tag, such as `actions/checkout@v7.0.1`, and keep their commits in `.github/workflows/actions.lock`, which [`gh-actions-lock`](https://github.com/github/gh-actions-lock) generates. GitHub then runs only the locked commits, and rejects one that is not reachable from its tag in the action's own repository. See [GitHub's documentation](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies).
+
+- When the project has an `actions.lock`, change the version tags in the workflows, then run `gh actions-lock`. Never edit the lockfile by hand. For floating refs that the project keeps, run `gh actions-lock --relock` to move them to their current commits.
+- When the project pins actions to SHAs and has no lockfile, move it to one in the base PR. Run `gh actions-lock` first, which replaces each SHA and its comment with the version tag and locks the same commit, and check in the diff that no commit changed. Then update the versions and run it again. It also narrows floating tags such as `@v4` to an exact version, so say so in the PR. Update any AGENTS or CONTRIBUTING text that describes SHA pinning.
+- When the project uses only version tags and has no lockfile, leave it that way and suggest adding one.
+- The lockfile does not cover reusable workflows from other repositories (`jobs.<job_id>.uses`). Where they are pinned to a commit SHA, keep that, and update the SHA and its version comment together, resolving the SHA from the release tag in the workflow's own repository. Container images are not covered either.
+- Run `gh actions-lock --verify` before pushing. In the lockfile diff, check that only the intended entries changed; a changed `owner_id` or `repo_id` means that a different repository is behind the name, so stop and report it. When a locked commit is no longer upstream, report that too, and never pass `--accept-moved`.
+- When the tool reports a `local-action` error for a `./` action, leave the project's pinning as it was and report it, rather than migrating the action.
 
 ## Validate
 
