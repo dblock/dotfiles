@@ -10,6 +10,7 @@ include:
 # Repositories and owners never to sweep, even when they are active and writable.
 exclude:
   - opensearch-project/*
+  - ruby-grape/grape-entity
 
 # Repositories whose base dependency PR the sweep merges once its checks are green. Stacked major-upgrade PRs are never merged.
 merge:

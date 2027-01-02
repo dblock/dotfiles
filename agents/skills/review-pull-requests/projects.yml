@@ -8,7 +8,6 @@
 
 review:
   - ruby-grape/grape
-  - ruby-grape/grape-entity
   - hashie/hashie
 
   # Releases as Code.
